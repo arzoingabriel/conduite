@@ -8,6 +8,10 @@ enum Persistence {
     /// Sans compte développeur payant, CloudKit est désactivé. Avec un compte payant :
     /// ajouter le drapeau de compilation ICLOUD et les capacités iCloud (voir README).
     static let container: ModelContainer = {
+        // Au tout premier lancement le dossier de données peut ne pas exister encore : on le crée.
+        if let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        }
         #if ICLOUD
         let configuration = ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)
         #else
