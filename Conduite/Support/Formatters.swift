@@ -8,7 +8,7 @@ enum Fmt {
     /// Distance en km, sans l'unité.
     static func distance(_ meters: Double) -> String {
         let km = meters / 1000
-        return number(km, km >= 100 ? 0 : (km >= 10 ? 1 : 2))
+        return number(km, km >= 100 ? 0 : 1)
     }
 
     static func km(_ meters: Double) -> String { distance(meters) + " km" }

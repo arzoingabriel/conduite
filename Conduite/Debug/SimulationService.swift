@@ -161,7 +161,7 @@ struct SimulationSection: View {
             }
             Button("Générer un trajet simulé (18 min)") {
                 let trip = SimulationService.generateCompletedTrip(in: context)
-                message = "Trajet créé : \(Fmt.km(trip.distance)), score \(trip.safetyScore)."
+                message = "Trajet créé : \(Fmt.km(trip.distance)), \(trip.eventCount) événements."
             }
             Button("Générer un trajet simulé en passager") {
                 SimulationService.generateCompletedTrip(in: context, minutes: 10, asPassenger: true)

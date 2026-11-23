@@ -6,12 +6,14 @@ struct TripRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ScoreBadge(score: trip.safetyScore, dimmed: !trip.isDriver)
+            TripLeadingIcon(trip: trip)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(trip.displayName).font(.headline).lineLimit(1)
-                    if !trip.isDriver {
+                    if trip.transport == .transit {
+                        PillLabel(text: "Transport", color: Theme.textSecondary)
+                    } else if !trip.isDriver {
                         PillLabel(text: "Passager", color: Theme.textSecondary)
                     }
                 }
@@ -19,14 +21,16 @@ struct TripRow: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
                 HStack(spacing: 10) {
-                    Label("\(Fmt.speed(trip.maxSpeed)) km/h", systemImage: "bolt.fill")
-                    if trip.eventCount > 0 {
-                        Label("\(trip.eventCount)", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Theme.warn)
+                    Label("\(Fmt.speed(trip.maxSpeed)) km/h max", systemImage: "bolt.fill")
+                    Label("\(Fmt.speed(trip.averageMovingSpeed)) km/h moy.", systemImage: "gauge.medium")
+                    if trip.stopCount > 0 {
+                        Label("\(trip.stopCount)", systemImage: "octagon.fill")
                     }
                 }
                 .font(.caption)
                 .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
             Spacer(minLength: 4)
             SyncIcon(trip: trip)

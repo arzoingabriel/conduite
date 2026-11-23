@@ -1,14 +1,63 @@
 import Foundation
 import UserNotifications
+import CoreLocation
 import SwiftData
 
-/// Notification discrète en fin de trajet, avec un bouton « Je n'étais pas conducteur ».
+/// Textes exacts des cinq notifications autorisées. Aucune autre notification n'existe dans l'app.
+enum NotificationText {
+    // 1. Fin de trajet
+    static let tripFinishedTitle = "Trajet terminé"
+
+    static func tripFinishedBody(duration: TimeInterval, distanceMeters: Double, maxSpeedKmh: Double) -> String {
+        "\(Fmt.duration(duration)) · \(Fmt.km(distanceMeters)) · \(Fmt.speed(maxSpeedKmh)) km/h"
+    }
+
+    // 2. Bilan hebdomadaire
+    static let weeklyTitle = "Votre bilan hebdomadaire est prêt"
+    static let weeklyBody = "Découvrez votre activité de conduite de la semaine."
+
+    // 3. Bilan mensuel
+    static let monthlyTitle = "Votre bilan mensuel est prêt"
+    static let monthlyBody = "Retrouvez le récapitulatif de votre activité de conduite."
+
+    // 4. Record de vitesse maximale
+    static let recordTitle = "Nouvelle vitesse maximale"
+
+    static func recordBody(speedKmh: Double, seconds: Double) -> String {
+        let s = max(1, Int(seconds.rounded()))
+        let duration: String
+        if s < 60 {
+            duration = "\(s) seconde\(s > 1 ? "s" : "")"
+        } else {
+            let m = s / 60
+            duration = "\(m) minute\(m > 1 ? "s" : "")"
+        }
+        return "\(Fmt.speed(speedKmh)) km/h pendant \(duration)"
+    }
+
+    /// Un record exige un historique (pas de record pour le tout premier trajet) et un dépassement net.
+    static func isNewRecord(newMax: Double, previousMax: Double?) -> Bool {
+        guard let previousMax, previousMax > 0 else { return false }
+        return newMax >= previousMax + 1
+    }
+
+    // 5. Localisation désactivée
+    static let locationTitle = "Activez votre localisation"
+    static let locationBody = "Autorisez l'accès à votre position pour continuer à suivre vos trajets."
+}
+
+/// Les cinq notifications locales de l'app. Rien ne dépend d'un serveur.
 final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationService()
 
     private var context: ModelContext?
     private let categoryId = "TRIP_END"
     private let passengerActionId = "PASSENGER"
+    private let weeklyId = "summary.weekly"
+    private let monthlyId = "summary.monthly"
+
+    private let hadAlwaysKey = "hadAlwaysAuthorization"
+    private let locationNotifiedKey = "locationLostNotified"
 
     func configure(context: ModelContext) {
         self.context = context
@@ -33,15 +82,120 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
+    // MARK: 1. Fin de trajet
+
+    /// Uniquement pour un vrai trajet de conducteur terminé (pas un transport en commun, pas un passager).
     func tripFinished(_ trip: Trip) {
-        guard AppSettings.notifyTripEnd else { return }
+        guard AppSettings.notifyTripEnd, trip.isDriver, trip.transport == .car else { return }
         let content = UNMutableNotificationContent()
-        content.title = trip.name.isEmpty ? "Trajet terminé" : trip.name
-        content.body = "\(Fmt.km(trip.distance)) · \(Fmt.duration(trip.duration)) · score \(trip.safetyScore)"
+        content.title = NotificationText.tripFinishedTitle
+        content.body = NotificationText.tripFinishedBody(duration: trip.duration,
+                                                         distanceMeters: trip.distance,
+                                                         maxSpeedKmh: trip.maxSpeed)
         content.categoryIdentifier = categoryId
         content.userInfo = ["tripID": trip.id.uuidString]
         content.sound = nil
-        let request = UNNotificationRequest(identifier: trip.id.uuidString, content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: "trip." + trip.id.uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    // MARK: 2 et 3. Bilans hebdomadaire et mensuel
+
+    /// Planifie le prochain bilan seulement s'il existe des trajets sur la période : jamais de bilan vide.
+    func refreshSummaries(context: ModelContext) {
+        let center = UNUserNotificationCenter.current()
+        guard AppSettings.notifyTripEnd else {
+            center.removePendingNotificationRequests(withIdentifiers: [weeklyId, monthlyId])
+            return
+        }
+        let descriptor = FetchDescriptor<Trip>(predicate: #Predicate { $0.endDate != nil && $0.isDriver == true })
+        let trips = (try? context.fetch(descriptor)) ?? []
+        let calendar = Calendar.current
+        let now = Date()
+
+        // Dimanche 18 h : fin de semaine (la semaine française commence le lundi).
+        if let target = calendar.nextDate(after: now, matching: DateComponents(hour: 18, minute: 0, weekday: 1),
+                                          matchingPolicy: .nextTime),
+           let week = calendar.dateInterval(of: .weekOfYear, for: target),
+           trips.contains(where: { week.contains($0.startDate) }) {
+            schedule(id: weeklyId, title: NotificationText.weeklyTitle, body: NotificationText.weeklyBody, at: target)
+        } else {
+            center.removePendingNotificationRequests(withIdentifiers: [weeklyId])
+        }
+
+        // Dernier jour du mois, 18 h.
+        if let target = endOfMonthEvening(after: now, calendar: calendar),
+           let month = calendar.dateInterval(of: .month, for: target),
+           trips.contains(where: { month.contains($0.startDate) }) {
+            schedule(id: monthlyId, title: NotificationText.monthlyTitle, body: NotificationText.monthlyBody, at: target)
+        } else {
+            center.removePendingNotificationRequests(withIdentifiers: [monthlyId])
+        }
+    }
+
+    private func endOfMonthEvening(after date: Date, calendar: Calendar) -> Date? {
+        for offset in 0...1 {
+            guard let anchor = calendar.date(byAdding: .month, value: offset, to: date),
+                  let month = calendar.dateInterval(of: .month, for: anchor),
+                  let lastDay = calendar.date(byAdding: .day, value: -1, to: month.end),
+                  let evening = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: lastDay),
+                  evening > date else { continue }
+            return evening
+        }
+        return nil
+    }
+
+    private func schedule(id: String, title: String, body: String, at date: Date) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = nil
+        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    // MARK: 4. Record de vitesse maximale
+
+    /// Uniquement pour la vitesse maximale, jamais pour une autre statistique.
+    func speedRecordIfNeeded(for trip: Trip, context: ModelContext) {
+        guard AppSettings.notifyTripEnd, trip.isDriver, trip.transport == .car else { return }
+        let tripID = trip.id
+        let descriptor = FetchDescriptor<Trip>(predicate: #Predicate {
+            $0.endDate != nil && $0.isDriver == true && $0.id != tripID
+        })
+        let others = (try? context.fetch(descriptor)) ?? []
+        let previousMax = others.filter { $0.transport == .car }.map(\.maxSpeed).max()
+        guard NotificationText.isNewRecord(newMax: trip.maxSpeed, previousMax: previousMax) else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = NotificationText.recordTitle
+        content.body = NotificationText.recordBody(speedKmh: trip.maxSpeed, seconds: trip.maxSpeedHoldSeconds)
+        content.sound = nil
+        // Identifiant lié au trajet : un même événement ne peut pas être notifié deux fois.
+        let request = UNNotificationRequest(identifier: "record." + trip.id.uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    // MARK: 5. Localisation désactivée
+
+    /// Informe une seule fois quand l'accès « Toujours » vient d'être perdu, puis se réarme au retour de l'autorisation.
+    func locationAccessChanged(_ status: CLAuthorizationStatus) {
+        let defaults = UserDefaults.standard
+        if status == .authorizedAlways {
+            defaults.set(true, forKey: hadAlwaysKey)
+            defaults.set(false, forKey: locationNotifiedKey)
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["location.lost"])
+            return
+        }
+        let lost = status == .denied || status == .restricted || status == .authorizedWhenInUse
+        guard lost, defaults.bool(forKey: hadAlwaysKey), !defaults.bool(forKey: locationNotifiedKey) else { return }
+        defaults.set(true, forKey: locationNotifiedKey)
+
+        let content = UNMutableNotificationContent()
+        content.title = NotificationText.locationTitle
+        content.body = NotificationText.locationBody
+        let request = UNNotificationRequest(identifier: "location.lost", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
 

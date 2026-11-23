@@ -24,10 +24,7 @@ struct StatsAndSettingsView: View {
                     } else {
                         summaryGrid
                         comparisonCard
-                        scoreChartCard
                         weeklyChartCard
-                        recordsCard
-                        insightsCard
                     }
 
                     NavigationLink {
@@ -82,13 +79,11 @@ struct StatsAndSettingsView: View {
         let s = stats.summary(for: period)
         return LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
             StatCard(title: "Distance", value: Fmt.distance(s.distance), unit: "km", icon: "road.lanes")
-            StatCard(title: "Temps", value: Fmt.duration(s.duration), icon: "timer")
-            StatCard(title: "Vitesse max", value: Fmt.speed(s.maxSpeed), unit: "km/h", icon: "bolt.fill", tint: Theme.warn)
-            StatCard(title: "Score moyen", value: s.count == 0 ? "–" : Fmt.number(s.averageScore),
-                     unit: s.count == 0 ? "" : "/100", icon: "shield.lefthalf.filled",
-                     tint: s.count == 0 ? Theme.textSecondary : Theme.scoreColor(Int(s.averageScore)))
+            StatCard(title: "Temps de conduite", value: Fmt.duration(s.duration), icon: "timer")
             StatCard(title: "Trajets", value: "\(s.count)", icon: "car.fill")
-            StatCard(title: "Moyenne", value: Fmt.speed(s.averageSpeed), unit: "km/h", icon: "gauge.medium")
+            StatCard(title: "Vitesse max", value: Fmt.speed(s.maxSpeed), unit: "km/h", icon: "bolt.fill", tint: Theme.warn)
+            StatCard(title: "Moyenne globale", value: Fmt.speed(s.averageSpeed), unit: "km/h", icon: "gauge.medium")
+            StatCard(title: "Moyenne en mouvement", value: Fmt.speed(s.averageMovingSpeed), unit: "km/h", icon: "gauge.high")
         }
     }
 
@@ -102,37 +97,13 @@ struct StatsAndSettingsView: View {
                     .background(Theme.accent.opacity(0.14), in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Par rapport à la période précédente").font(.footnote).foregroundStyle(Theme.textSecondary)
-                    let scoreText = stats.scoreChange(for: period).map { " · score \($0 >= 0 ? "+" : "")\(Fmt.number($0)) pts" } ?? ""
-                    Text("Distance \(distance >= 0 ? "+" : "")\(Fmt.number(distance)) %\(scoreText)")
+                    Text("Distance \(distance >= 0 ? "+" : "")\(Fmt.number(distance)) %")
                         .font(.subheadline.weight(.semibold))
                 }
                 Spacer()
             }
             .card()
         }
-    }
-
-    private var scoreChartCard: some View {
-        let points = stats.lastTenScores
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Score des 10 derniers trajets").font(.headline)
-            if points.count < 2 {
-                Text("Il faut au moins deux trajets pour tracer la courbe.")
-                    .font(.footnote).foregroundStyle(Theme.textSecondary)
-            } else {
-                Chart(points) { point in
-                    LineMark(x: .value("Trajet", point.id), y: .value("Score", point.score))
-                        .foregroundStyle(Theme.accent)
-                        .interpolationMethod(.monotone)
-                    PointMark(x: .value("Trajet", point.id), y: .value("Score", point.score))
-                        .foregroundStyle(Theme.scoreColor(point.score))
-                }
-                .chartYScale(domain: 0...100)
-                .chartXAxis(.hidden)
-                .frame(height: 160)
-            }
-        }
-        .card()
     }
 
     private var weeklyChartCard: some View {
@@ -145,52 +116,6 @@ struct StatsAndSettingsView: View {
                     .cornerRadius(6)
             }
             .frame(height: 150)
-        }
-        .card()
-    }
-
-    private var recordsCard: some View {
-        let r = stats.records
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Records").font(.headline)
-            HStack(spacing: 10) {
-                recordTile(icon: "trophy.fill", value: r.bestScore.map { "\($0)" } ?? "–", label: "Meilleur score", tint: Theme.warn)
-                recordTile(icon: "flame.fill", value: "\(r.cleanStreak)", label: "Trajets sans incident", tint: Theme.good)
-            }
-            HStack(spacing: 10) {
-                recordTile(icon: "road.lanes", value: r.longestTripMeters.map { Fmt.km($0) } ?? "–", label: "Plus long trajet", tint: Theme.accent)
-                recordTile(icon: "bolt.fill", value: r.topSpeed.map { "\(Fmt.speed($0)) km/h" } ?? "–", label: "Vitesse max", tint: Theme.bad)
-            }
-        }
-        .card()
-    }
-
-    private func recordTile(icon: String, value: String, label: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: icon).foregroundStyle(tint)
-            Text(value).font(.system(.title3, design: .rounded).weight(.bold)).minimumScaleFactor(0.7).lineLimit(1)
-            Text(label).font(.caption).foregroundStyle(Theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Theme.cardStrong, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    private var insightsCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Conseils").font(.headline)
-            ForEach(stats.insights) { insight in
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: insight.icon)
-                        .foregroundStyle(insight.color)
-                        .frame(width: 32, height: 32)
-                        .background(insight.color.opacity(0.14), in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(insight.title).font(.subheadline.weight(.semibold))
-                        Text(insight.text).font(.footnote).foregroundStyle(Theme.textSecondary)
-                    }
-                }
-            }
         }
         .card()
     }

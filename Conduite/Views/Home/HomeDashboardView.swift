@@ -149,8 +149,8 @@ struct HomeDashboardView: View {
         HStack(spacing: 10) {
             smallCard(icon: "bolt.fill", tint: Theme.warn, title: "Vitesse max (7 j)",
                       value: model.weekMaxSpeed > 0 ? "\(Fmt.speed(model.weekMaxSpeed)) km/h" : "–")
-            smallCard(icon: "exclamationmark.triangle.fill", tint: Theme.warn, title: "Événements (30 j)",
-                      value: model.eventsPer100Km.map { "\(Fmt.number($0, 1)) /100 km" } ?? "–")
+            smallCard(icon: "car.fill", tint: Theme.accent, title: "Trajets (7 j)",
+                      value: "\(model.weekTrips.count)")
         }
 
         fuelCard(model)
@@ -191,7 +191,7 @@ struct HomeDashboardView: View {
                         .font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
                 Spacer()
-                ScoreRing(score: model.averageScore.map { Int($0.rounded()) })
+                trackingBadge
             }
 
             VStack(alignment: .leading, spacing: 2) {
@@ -217,6 +217,20 @@ struct HomeDashboardView: View {
             }
         }
         .card()
+    }
+
+    /// État du suivi automatique, lisible d'un coup d'œil.
+    @ViewBuilder
+    private var trackingBadge: some View {
+        if telemetry.state == .probing {
+            PillLabel(text: "Vérification", icon: "dot.radiowaves.left.and.right", color: Theme.accent)
+        } else if autoDetect, telemetry.authorization == .authorizedAlways {
+            PillLabel(text: "Suivi auto actif", icon: "checkmark.circle.fill", color: Theme.good)
+        } else if autoDetect {
+            PillLabel(text: "Suivi limité", icon: "exclamationmark.triangle.fill", color: Theme.warn)
+        } else {
+            PillLabel(text: "Suivi manuel", icon: "pause.circle.fill", color: Theme.textSecondary)
+        }
     }
 
     private func miniStat(_ title: String, _ value: String) -> some View {
@@ -310,7 +324,7 @@ struct HomeDashboardView: View {
         VStack(spacing: 12) {
             Image(systemName: "car.fill").font(.system(size: 44)).foregroundStyle(Theme.accent)
             Text("Ajoutez votre véhicule").font(.title3.weight(.semibold))
-            Text("Kilométrage, consommation, coût au km et score de conduite : tout est suivi par véhicule. Vos trajets lui sont rattachés automatiquement.")
+            Text("Kilométrage, consommation et coût au km : tout est suivi par véhicule. Vos trajets lui sont rattachés automatiquement.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -322,24 +336,3 @@ struct HomeDashboardView: View {
     }
 }
 
-/// Anneau de score moyen (0 à 100).
-struct ScoreRing: View {
-    let score: Int?
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(Theme.cardStrong, lineWidth: 7)
-            if let score {
-                Circle()
-                    .trim(from: 0, to: CGFloat(score) / 100)
-                    .stroke(Theme.scoreColor(score), style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text("\(score)").font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
-            } else {
-                Text("–").font(.title3).foregroundStyle(Theme.textSecondary)
-            }
-        }
-        .frame(width: 60, height: 60)
-        .accessibilityLabel(score.map { "Score moyen \($0) sur 100" } ?? "Pas encore de score")
-    }
-}

@@ -43,8 +43,16 @@ enum EventSeverity: String, Codable, CaseIterable {
     case moderate
     case high
 
-    var label: String { self == .high ? "Sévère" : "Modéré" }
-    var penalty: Double { self == .high ? 10 : 5 }
+    var label: String { self == .high ? "Marqué" : "Modéré" }
+}
+
+/// Mode de déplacement d'un trajet.
+enum TransportKind: String, Codable, CaseIterable {
+    case car
+    /// Métro, tram, train, RER : détecté par heuristique, corrigeable par l'utilisateur.
+    case transit
+
+    var label: String { self == .car ? "Voiture" : "Transport en commun" }
 }
 
 enum Sensitivity: String, CaseIterable, Identifiable {

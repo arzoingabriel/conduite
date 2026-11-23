@@ -1,25 +1,6 @@
 import Foundation
 import CoreLocation
 
-enum ScoreCalculator {
-    /// Au-delà de cette distance, les pénalités sont diluées (rapportées à la distance parcourue).
-    static let referenceKm = 15.0
-
-    /// Part de 100 ; -5 pts par événement modéré, -10 pts par événement sévère.
-    /// Sur un trajet de plus de 15 km, la pénalité totale est ramenée à 15 km.
-    static func score(severities: [EventSeverity], distanceMeters: Double) -> Int {
-        let penalty = severities.reduce(0.0) { $0 + $1.penalty }
-        let km = distanceMeters / 1000
-        let factor = km <= referenceKm ? 1.0 : referenceKm / km
-        let value = 100 - penalty * factor
-        return max(0, min(100, Int(value.rounded())))
-    }
-
-    static func score(for trip: Trip) -> Int {
-        score(severities: (trip.events ?? []).map(\.severity), distanceMeters: trip.distance)
-    }
-}
-
 /// Recalcule les métriques d'un trajet à partir de ses points (récupération après crash, fusion, simulation).
 enum TripMetrics {
     static func recompute(_ trip: Trip) {
@@ -46,6 +27,6 @@ enum TripMetrics {
         trip.movingDuration = min(moving, trip.duration)
         trip.maxSpeed = pts.map(\.speed).max() ?? 0
         trip.averageSpeed = trip.averageSpeed(excludingStops: AppSettings.excludeStops)
-        trip.safetyScore = ScoreCalculator.score(for: trip)
+        TripAnalyzer.apply(to: trip)
     }
 }

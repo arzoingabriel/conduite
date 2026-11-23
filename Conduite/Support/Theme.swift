@@ -31,14 +31,6 @@ enum Theme {
     static let cardStrong = Color(light: 0xE8ECF4, dark: 0x1E2636)
     static let textSecondary = Color(light: 0x5B6475, dark: 0x9AA4B5)
 
-    static func scoreColor(_ score: Int) -> Color {
-        switch score {
-        case 85...: return good
-        case 65..<85: return warn
-        default: return bad
-        }
-    }
-
     static func speedColor(_ kmh: Double, limit: Double) -> Color {
         if kmh >= limit { return bad }
         if kmh >= limit * 0.75 { return warn }

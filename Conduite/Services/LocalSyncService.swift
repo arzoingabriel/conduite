@@ -34,8 +34,9 @@ struct TripDTO: Codable {
     let movingDuration: Double
     let averageSpeed: Double
     let maxSpeed: Double
-    let safetyScore: Int
     let isDriver: Bool
+    let transport: String
+    let stopCount: Int
     let isAutoDetected: Bool
     let vehicleId: UUID?
     let vehicleName: String
@@ -52,8 +53,9 @@ struct TripDTO: Codable {
         movingDuration = trip.movingDuration
         averageSpeed = trip.averageSpeed
         maxSpeed = trip.maxSpeed
-        safetyScore = trip.safetyScore
         isDriver = trip.isDriver
+        transport = trip.transportRawValue
+        stopCount = trip.stopCount
         isAutoDetected = trip.isAutoDetected
         vehicleId = trip.vehicle?.id
         vehicleName = trip.vehicle?.name ?? ""

@@ -18,9 +18,17 @@ final class Trip {
     var averageSpeed: Double = 0
     /// km/h.
     var maxSpeed: Double = 0
-    var safetyScore: Int = 100
     /// Faux = « je n'étais pas conducteur » : le trajet est exclu des statistiques.
     var isDriver: Bool = true
+    var transportRawValue: String = TransportKind.car.rawValue
+    /// Confiance (0 à 1) de la détection « transport en commun ». Estimation, pas une certitude.
+    var transitConfidence: Double = 0
+    /// Vrai dès que l'utilisateur a tranché lui-même : la détection automatique n'y touche plus.
+    var isModeUserSet: Bool = false
+    /// Arrêts intermédiaires (feux, embouteillages, stations), hors stationnement final.
+    var stopCount: Int = 0
+    /// Secondes passées à la vitesse maximale (à 2 km/h près).
+    var maxSpeedHoldSeconds: Double = 0
     var name: String = ""
     var isAutoDetected: Bool = false
     var isSynced: Bool = false
@@ -49,7 +57,24 @@ extension Trip {
         (events ?? []).sorted { $0.timestamp < $1.timestamp }
     }
 
+    var transport: TransportKind {
+        get { TransportKind(rawValue: transportRawValue) ?? .car }
+        set { transportRawValue = newValue.rawValue }
+    }
+
     var isFinished: Bool { endDate != nil }
+
+    /// Vitesse moyenne en mouvement (km/h) : distance divisée par le temps réellement passé en mouvement.
+    var averageMovingSpeed: Double {
+        guard movingDuration > 0 else { return 0 }
+        return distance / movingDuration * 3.6
+    }
+
+    /// Vitesse moyenne globale (km/h) : distance divisée par la durée totale.
+    var averageOverallSpeed: Double {
+        guard duration > 0 else { return 0 }
+        return distance / duration * 3.6
+    }
 
     var eventCount: Int { events?.count ?? 0 }
 

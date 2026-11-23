@@ -61,20 +61,6 @@ struct VehicleViewModel {
         return (weekKm - previous) / previous * 100
     }
 
-    var averageScore: Double? {
-        let trips = driverTrips
-        guard !trips.isEmpty else { return nil }
-        return Double(trips.reduce(0) { $0 + $1.safetyScore }) / Double(trips.count)
-    }
-
-    /// Événements dangereux pour 100 km sur 30 jours.
-    var eventsPer100Km: Double? {
-        let recent = trips(daysBack: 30, to: 0)
-        let km = recent.reduce(0) { $0 + $1.distance } / 1000
-        guard km >= 5 else { return nil }
-        return Double(recent.reduce(0) { $0 + $1.eventCount }) / km * 100
-    }
-
     var lastSevenDays: [DayKm] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())

@@ -6,6 +6,9 @@ enum TripActions {
     @MainActor
     static func setDriver(_ isDriver: Bool, for trip: Trip, context: ModelContext) {
         trip.isDriver = isDriver
+        // Votre choix prime : la détection automatique ne reclasse plus ce trajet.
+        trip.isModeUserSet = true
+        if isDriver { trip.transport = .car }
         trip.isSynced = false
         try? context.save()
         Task { await LocalSyncService.shared.syncPending() }

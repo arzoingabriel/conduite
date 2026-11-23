@@ -56,7 +56,6 @@ struct VehicleDetailView: View {
                     .font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
-            ScoreRing(score: model.averageScore.map { Int($0.rounded()) })
         }
         .card()
     }

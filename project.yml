@@ -16,9 +16,24 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
 
 targets:
+  ConduiteTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ConduiteTests
+    dependencies:
+      - target: Conduite
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.gabriel.conduite.tests
+        GENERATE_INFOPLIST_FILE: YES
+
   Conduite:
     type: application
     platform: iOS
+    scheme:
+      testTargets:
+        - ConduiteTests
     sources:
       - path: Conduite
     settings:

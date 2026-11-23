@@ -161,6 +161,13 @@ struct TripDetailView: View {
 
     // MARK: - Conducteur / passager
 
+    private var driverCaption: String {
+        if trip.transport == .transit && !trip.isModeUserSet {
+            return "Déplacement probablement en transport en commun (détection automatique, estimation). Il est retiré de vos statistiques. Activez l'interrupteur si vous conduisiez."
+        }
+        return trip.isDriver ? "Ce trajet compte dans vos statistiques." : "Ce trajet est retiré de vos statistiques."
+    }
+
     private var driverCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle(isOn: Binding(
@@ -169,8 +176,7 @@ struct TripDetailView: View {
             )) {
                 Label("J'étais le conducteur", systemImage: "steeringwheel").font(.headline)
             }
-            Text(trip.isDriver ? "Ce trajet compte dans vos statistiques."
-                               : "Ce trajet est retiré de vos statistiques.")
+            Text(driverCaption)
                 .font(.footnote).foregroundStyle(Theme.textSecondary)
 
             if !vehicles.isEmpty {
@@ -199,15 +205,14 @@ struct TripDetailView: View {
 
     private var statsGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            StatCard(title: "Score", value: "\(trip.safetyScore)", unit: "/100", icon: "shield.lefthalf.filled",
-                     tint: Theme.scoreColor(trip.safetyScore))
             StatCard(title: "Distance", value: Fmt.distance(trip.distance), unit: "km", icon: "road.lanes")
             StatCard(title: "Durée", value: Fmt.duration(trip.duration), icon: "timer")
-            StatCard(title: "Moyenne", value: Fmt.speed(trip.averageSpeed(excludingStops: excludeStops)),
+            StatCard(title: "Moyenne globale", value: Fmt.speed(trip.averageOverallSpeed),
                      unit: "km/h", icon: "gauge.medium")
+            StatCard(title: "Moyenne en mouvement", value: Fmt.speed(trip.averageMovingSpeed),
+                     unit: "km/h", icon: "gauge.high")
             StatCard(title: "Pointe", value: Fmt.speed(trip.maxSpeed), unit: "km/h", icon: "bolt.fill", tint: Theme.warn)
-            StatCard(title: "Événements", value: "\(trip.eventCount)", icon: "exclamationmark.triangle.fill",
-                     tint: trip.eventCount == 0 ? Theme.good : Theme.warn)
+            StatCard(title: "Arrêts", value: "\(trip.stopCount)", icon: "octagon.fill", tint: Theme.textSecondary)
         }
     }
 

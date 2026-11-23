@@ -101,6 +101,8 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         guard self.context == nil else { return }
         self.context = context
         authorization = manager.authorizationStatus
+        NotificationService.shared.locationAccessChanged(authorization)
+        NotificationService.shared.refreshSummaries(context: context)
         recoverUnfinishedTrips()
         activity.onAutomotive = { [weak self] start in self?.automotiveDetected(since: start) }
         if AppSettings.autoDetect {
@@ -132,6 +134,7 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         authorization = manager.authorizationStatus
+        NotificationService.shared.locationAccessChanged(authorization)
         if authorization == .authorizedWhenInUse && wantsAlways {
             manager.requestAlwaysAuthorization()
         }
@@ -291,7 +294,8 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         trip.movingDuration = min(movingTime, trip.duration)
         trip.maxSpeed = maxSpeedKmh
         trip.averageSpeed = trip.averageSpeed(excludingStops: AppSettings.excludeStops)
-        trip.safetyScore = ScoreCalculator.score(for: trip)
+        // Arrêts, vitesse tenue et détection métro/train/tram à partir des points enregistrés.
+        TripAnalyzer.apply(to: trip, until: end)
         trip.isSynced = false
 
         let discarded = trip.distance < 500 || trip.duration < 60
@@ -335,6 +339,8 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
             trip.name = generated
             try? context.save()
             NotificationService.shared.tripFinished(trip)
+            NotificationService.shared.speedRecordIfNeeded(for: trip, context: context)
+            NotificationService.shared.refreshSummaries(context: context)
             await LocalSyncService.shared.syncPending()
         }
     }

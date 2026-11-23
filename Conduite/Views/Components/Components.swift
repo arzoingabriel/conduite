@@ -45,25 +45,24 @@ struct StatCard: View {
     }
 }
 
-struct ScoreBadge: View {
-    let score: Int
-    var dimmed = false
+/// Icône de tête d'une ligne de trajet : voiture, passager ou transport en commun. Aucune note.
+struct TripLeadingIcon: View {
+    let trip: Trip
+
+    private var symbol: String {
+        if trip.transport == .transit { return "tram.fill" }
+        return trip.isDriver ? "car.fill" : "person.2.fill"
+    }
+
+    private var tint: Color { trip.isDriver ? Theme.accent : Theme.textSecondary }
 
     var body: some View {
-        let color = dimmed ? Theme.textSecondary : Theme.scoreColor(score)
         ZStack {
-            Circle().fill(color.opacity(0.16))
-            if dimmed {
-                Image(systemName: "person.2.fill").font(.subheadline).foregroundStyle(color)
-            } else {
-                Text("\(score)")
-                    .font(.system(.title3, design: .rounded).weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(color)
-            }
+            Circle().fill(tint.opacity(0.14))
+            Image(systemName: symbol).font(.subheadline).foregroundStyle(tint)
         }
-        .frame(width: 48, height: 48)
-        .accessibilityLabel(dimmed ? "Passager" : "Score \(score) sur 100")
+        .frame(width: 44, height: 44)
+        .accessibilityLabel(trip.transport == .transit ? "Transport en commun" : (trip.isDriver ? "Conducteur" : "Passager"))
     }
 }
 

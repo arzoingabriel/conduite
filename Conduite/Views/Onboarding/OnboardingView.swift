@@ -38,11 +38,14 @@ struct OnboardingView: View {
     private var welcomePage: some View {
         VStack(spacing: 22) {
             Spacer()
-            Image(systemName: "steeringwheel")
-                .font(.system(size: 76))
-                .foregroundStyle(Theme.accent)
+            Image("Logo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 150, height: 150)
+                .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+                .accessibilityHidden(true)
             Text("Conduite").font(.largeTitle.bold())
-            Text("Vos trajets s'enregistrent tout seuls.\nVitesse, distance, freinages brusques, score de conduite : tout est analysé pour vous.")
+            Text("Vos trajets s'enregistrent tout seuls.\nVitesse, distance, arrêts, carburant : tout est suivi pour vous.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.textSecondary)
             Spacer()
