@@ -3,6 +3,7 @@ import SwiftData
 import MapKit
 import Charts
 
+/// Détail d'un trajet : les données essentielles d'abord, les analyses secondaires dans des sections repliables.
 struct TripDetailView: View {
     let trip: Trip
 
@@ -10,22 +11,26 @@ struct TripDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Trip.startDate) private var allTrips: [Trip]
     @Query(sort: \Vehicle.createdAt) private var vehicles: [Vehicle]
-    @AppStorage(SettingsKey.excludeStops) private var excludeStops = true
+    @Query(sort: \SavedPlace.name) private var places: [SavedPlace]
 
     @State private var model: TripDetailViewModel
+    @State private var replay: ReplayController
     @State private var camera: MapCameraPosition
-    @State private var selectedEvent: EventMark?
-    @State private var replay: Double = 0
+    @State private var selectedTime: Date?
+    @State private var chartSelection: Date?
     @State private var shareItem: ShareItem?
     @State private var confirmDelete = false
     @State private var renaming = false
     @State private var draftName = ""
     @State private var exportError: String?
+    @State private var similar: [RouteSummary] = []
+    @State private var partner: Trip?
 
     init(trip: Trip) {
         self.trip = trip
         let viewModel = TripDetailViewModel(trip: trip)
         _model = State(initialValue: viewModel)
+        _replay = State(initialValue: ReplayController(start: viewModel.startTime, end: viewModel.endTime))
         if let rect = viewModel.mapRect {
             _camera = State(initialValue: MapCameraPosition.rect(rect))
         } else {
@@ -33,21 +38,22 @@ struct TripDetailView: View {
         }
     }
 
-    private var replaySample: ChartSample? {
-        guard !model.samples.isEmpty else { return nil }
-        return model.samples[min(max(Int(replay), 0), model.samples.count - 1)]
-    }
-
+    private var vehicleModel: VehicleViewModel? { trip.vehicle.map { VehicleViewModel(vehicle: $0) } }
     private var mergeCandidate: Trip? { TripActions.mergeCandidate(after: trip, in: allTrips) }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                header
                 mapCard
-                driverCard
+                if model.samples.count > 1 { speedCard }
                 statsGrid
-                if model.samples.count > 1 { chartCard }
-                if !trip.sortedEvents.isEmpty { eventsCard }
+                if !trip.habitNote.isEmpty { habitNote }
+                driverCard
+                placesCard
+                if let partner { roundTripCard(partner) }
+                if !similar.isEmpty { comparisonSection }
+                analysisSections
                 actionsCard
             }
             .padding(.horizontal, 16)
@@ -83,72 +89,144 @@ struct TripDetailView: View {
         .alert("Export impossible", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(exportError ?? "") }
+        .onAppear(perform: loadComparisons)
+        .onDisappear { replay.pause() }
+        .onChange(of: chartSelection) { _, newValue in if let newValue { select(newValue) } }
+        .onChange(of: replay.time) { _, newValue in selectedTime = newValue }
+    }
+
+    // MARK: - Sélection synchronisée (carte ⇄ graphique ⇄ relecture)
+
+    private func select(_ date: Date) {
+        selectedTime = date
+        replay.seek(to: date)
+    }
+
+    private func loadComparisons() {
+        guard let summary = trip.routeSummary, trip.isDriver else { return }
+        let others = TripInsights.summaries(allTrips)
+        similar = RouteSimilarity.similarTrips(to: summary, in: others)
+        if let match = RoundTrips.partner(of: summary, in: others) {
+            partner = allTrips.first { $0.id == match.id }
+        }
+    }
+
+    // MARK: - En-tête
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: trip.transport == .transit ? "tram.fill" : "car.fill").foregroundStyle(Theme.accent)
+                Text("\(trip.startDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) · \(Fmt.time(trip.startDate)) → \(Fmt.time(trip.endDate ?? trip.startDate))")
+                    .font(.subheadline.weight(.medium))
+            }
+            if let vehicle = trip.vehicle {
+                Text(vehicle.name).font(.footnote).foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
     }
 
     // MARK: - Carte
 
     private var mapCard: some View {
         VStack(spacing: 0) {
-            Map(position: $camera) {
-                ForEach(model.segments) { segment in
-                    MapPolyline(coordinates: segment.coordinates)
-                        .stroke(segment.band.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
-                }
-                if let start = model.startCoordinate {
-                    Marker("Départ", systemImage: "flag.fill", coordinate: start).tint(Theme.good)
-                }
-                if let end = model.endCoordinate {
-                    Marker("Arrivée", systemImage: "flag.checkered", coordinate: end).tint(Theme.accent)
-                }
-                ForEach(model.eventMarks) { mark in
-                    Annotation(mark.event.type.shortLabel, coordinate: mark.coordinate) {
-                        Button { selectedEvent = mark } label: {
-                            Image(systemName: mark.event.type.icon)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(7)
-                                .background(mark.event.severity == .high ? Theme.bad : Theme.warn, in: Circle())
-                                .overlay(Circle().stroke(.white, lineWidth: 2))
+            MapReader { proxy in
+                Map(position: $camera) {
+                    ForEach(model.segments) { segment in
+                        MapPolyline(coordinates: segment.coordinates)
+                            .stroke(segment.band.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    }
+                    ForEach(model.gapSegments) { gap in
+                        MapPolyline(coordinates: [gap.from, gap.to])
+                            .stroke(Theme.textSecondary, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [6, 6]))
+                    }
+                    if let start = model.startCoordinate {
+                        Marker("Départ", systemImage: "flag.fill", coordinate: start).tint(Theme.good)
+                    }
+                    if let end = model.endCoordinate {
+                        Marker("Arrivée", systemImage: "flag.checkered", coordinate: end).tint(Theme.accent)
+                    }
+                    if let parking = model.parkingCoordinate {
+                        Marker("Stationnement", systemImage: "parkingsign", coordinate: parking).tint(Theme.accent)
+                    }
+                    ForEach(model.stopMarks) { stop in
+                        Annotation("", coordinate: stop.coordinate) {
+                            Image(systemName: "octagon.fill").font(.caption2).foregroundStyle(Theme.textSecondary)
+                                .padding(3).background(.white.opacity(0.85), in: Circle())
+                        }
+                    }
+                    ForEach(model.speedingMarks) { mark in
+                        Annotation("", coordinate: mark.coordinate) {
+                            Image(systemName: "speedometer").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                .padding(5).background(Theme.bad, in: Circle())
+                        }
+                    }
+                    ForEach(model.eventMarks) { mark in
+                        Annotation(mark.event.type.shortLabel, coordinate: mark.coordinate) {
+                            Button { select(mark.event.timestamp) } label: {
+                                Image(systemName: mark.event.type.icon)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .padding(7)
+                                    .background(mark.event.severity == .high ? Theme.bad : Theme.warn, in: Circle())
+                                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                            }
+                        }
+                    }
+                    if let time = selectedTime, let point = model.point(at: time) {
+                        Annotation("", coordinate: point.coordinate) {
+                            Circle().fill(Theme.accent).frame(width: 18, height: 18)
+                                .overlay(Circle().stroke(.white, style: StrokeStyle(lineWidth: 3, dash: point.isEstimated ? [3, 3] : [])))
                         }
                     }
                 }
-                if let sample = replaySample, replay > 0 {
-                    Annotation("", coordinate: sample.coordinate) {
-                        Circle().fill(Theme.accent).frame(width: 16, height: 16)
-                            .overlay(Circle().stroke(.white, lineWidth: 3))
+                .mapStyle(.standard(elevation: .flat))
+                .onTapGesture { location in
+                    if let coordinate = proxy.convert(location, from: .local), let time = model.nearestTime(to: coordinate) {
+                        select(time)
                     }
                 }
             }
-            .mapStyle(.standard(elevation: .flat))
-            .frame(height: 300)
+            .frame(height: 320)
 
-            if let mark = selectedEvent {
-                HStack(spacing: 12) {
-                    Image(systemName: mark.event.type.icon).foregroundStyle(mark.event.severity == .high ? Theme.bad : Theme.warn)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(mark.event.type.label).font(.subheadline.weight(.semibold))
-                        Text("\(Fmt.time(mark.event.timestamp)) · \(Fmt.speed(mark.speed)) km/h · \(mark.event.type == .speedingPeak ? "\(Fmt.speed(mark.event.value)) km/h" : Fmt.g(mark.event.value))")
-                            .font(.caption).foregroundStyle(Theme.textSecondary)
-                    }
-                    Spacer()
-                    Button { selectedEvent = nil } label: { Image(systemName: "xmark.circle.fill") }
-                        .foregroundStyle(Theme.textSecondary)
-                }
+            selectionReadout
                 .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.card)
-            } else {
-                legend.padding(12).frame(maxWidth: .infinity).background(Theme.card)
-            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
-    private var legend: some View {
-        HStack(spacing: 14) {
-            legendItem(.low, "Fluide")
-            legendItem(.mid, "Rapide")
-            legendItem(.high, "Excessive")
-            Spacer()
+    @ViewBuilder
+    private var selectionReadout: some View {
+        if let time = selectedTime, let point = model.point(at: time) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    Text(point.time.formatted(date: .omitted, time: .standard)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                    Text("\(Fmt.speed(point.speedKmh)) km/h").font(.subheadline).monospacedDigit()
+                    if point.isEstimated { PillLabel(text: "Position estimée", icon: "questionmark.circle", color: Theme.warn) }
+                    Spacer()
+                }
+                ForEach(model.events(near: time)) { mark in
+                    Label("\(mark.event.type.label) · \(mark.event.type == .speedingPeak ? "\(Fmt.speed(mark.event.value)) km/h" : Fmt.g(mark.event.value)) · \(Fmt.speed(mark.speed)) km/h",
+                          systemImage: mark.event.type.icon)
+                        .font(.footnote).foregroundStyle(mark.event.severity == .high ? Theme.bad : Theme.warn)
+                }
+                if let speeding = model.speeding(at: time) {
+                    Label("Au-dessus de la limitation détectée : \(Fmt.speed(speeding.maxKmh)) pour \(Fmt.speed(speeding.limitKmh)) km/h",
+                          systemImage: "speedometer").font(.footnote).foregroundStyle(Theme.bad)
+                }
+            }
+        } else {
+            HStack(spacing: 14) {
+                legendItem(.low, "Fluide")
+                legendItem(.mid, "Rapide")
+                legendItem(.high, "Excessive")
+                Spacer()
+                Text("Touchez la carte ou le graphique").font(.caption).foregroundStyle(Theme.textSecondary)
+            }
         }
     }
 
@@ -159,7 +237,100 @@ struct TripDetailView: View {
         }
     }
 
-    // MARK: - Conducteur / passager
+    // MARK: - Graphique de vitesse et relecture
+
+    private var speedCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Vitesse").font(.headline)
+            Chart {
+                ForEach(model.analysis.speeding) { event in
+                    RectangleMark(xStart: .value("Début", event.start),
+                                  xEnd: .value("Fin", max(event.end, event.start.addingTimeInterval(2))),
+                                  yStart: .value("Min", 0),
+                                  yEnd: .value("Max", max(trip.maxSpeed * 1.1, 10)))
+                        .foregroundStyle(Theme.bad.opacity(0.16))
+                }
+                ForEach(model.samples) { sample in
+                    LineMark(x: .value("Heure", sample.date), y: .value("km/h", sample.speed))
+                        .foregroundStyle(Theme.accent)
+                        .interpolationMethod(.monotone)
+                }
+                ForEach(model.eventMarks) { mark in
+                    PointMark(x: .value("Heure", mark.event.timestamp), y: .value("km/h", mark.speed))
+                        .foregroundStyle(Theme.bad)
+                        .symbolSize(70)
+                }
+                if let time = selectedTime {
+                    RuleMark(x: .value("Sélection", time))
+                        .foregroundStyle(Theme.textSecondary.opacity(0.7))
+                }
+            }
+            .chartXSelection(value: $chartSelection)
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisGridLine()
+                    AxisValueLabel(format: .dateTime.hour().minute())
+                }
+            }
+            .frame(height: 190)
+
+            HStack(spacing: 18) {
+                Button { replay.step(seconds: -10) } label: { Image(systemName: "gobackward.10").font(.title3) }
+                    .accessibilityLabel("Reculer de 10 secondes")
+                Button { replay.toggle() } label: {
+                    Image(systemName: replay.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 40))
+                }
+                .accessibilityLabel(replay.isPlaying ? "Pause" : "Lecture")
+                Button { replay.step(seconds: 10) } label: { Image(systemName: "goforward.10").font(.title3) }
+                    .accessibilityLabel("Avancer de 10 secondes")
+                Spacer()
+                Button { replay.cycleSpeed() } label: {
+                    Text("\(Int(replay.multiplier))×")
+                        .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Theme.cardStrong, in: Capsule())
+                }
+                .accessibilityLabel("Vitesse de lecture")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.accent)
+
+            Slider(value: Binding(get: { replay.fraction }, set: { replay.seek(fraction: $0) }))
+        }
+        .card()
+    }
+
+    // MARK: - Statistiques essentielles
+
+    private var statsGrid: some View {
+        VStack(spacing: 8) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                StatCard(title: "Distance", value: Fmt.distance(trip.distance), unit: "km", icon: "road.lanes")
+                StatCard(title: "Durée", value: Fmt.duration(trip.duration), icon: "timer")
+                StatCard(title: "Moyenne globale", value: Fmt.speed(trip.averageOverallSpeed), unit: "km/h", icon: "gauge.medium")
+                StatCard(title: "Moyenne en mouvement", value: Fmt.speed(trip.averageMovingSpeed), unit: "km/h", icon: "gauge.high")
+                StatCard(title: "Pointe", value: Fmt.speed(trip.maxSpeed), unit: "km/h", icon: "bolt.fill", tint: Theme.warn)
+                StatCard(title: "Arrêts", value: "\(trip.stopCount)", icon: "octagon.fill", tint: Theme.textSecondary)
+            }
+            if trip.estimatedMeters > 50 {
+                Text("Dont \(Fmt.number(trip.estimatedMeters / 1000, 1)) km estimés : le signal GPS a été perdu (tunnel, parking couvert). Cette portion n'est pas une mesure.")
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+            }
+        }
+    }
+
+    private var habitNote: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "clock.arrow.circlepath").foregroundStyle(Theme.accent)
+            Text(trip.habitNote).font(.subheadline)
+            Spacer(minLength: 0)
+        }
+        .card()
+    }
+
+    // MARK: - Conducteur, véhicule, lieux
 
     private var driverCaption: String {
         if trip.transport == .transit && !trip.isModeUserSet {
@@ -176,8 +347,7 @@ struct TripDetailView: View {
             )) {
                 Label("J'étais le conducteur", systemImage: "steeringwheel").font(.headline)
             }
-            Text(driverCaption)
-                .font(.footnote).foregroundStyle(Theme.textSecondary)
+            Text(driverCaption).font(.footnote).foregroundStyle(Theme.textSecondary)
 
             if !vehicles.isEmpty {
                 Divider().padding(.vertical, 4)
@@ -201,91 +371,303 @@ struct TripDetailView: View {
         .card()
     }
 
-    // MARK: - Statistiques
-
-    private var statsGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            StatCard(title: "Distance", value: Fmt.distance(trip.distance), unit: "km", icon: "road.lanes")
-            StatCard(title: "Durée", value: Fmt.duration(trip.duration), icon: "timer")
-            StatCard(title: "Moyenne globale", value: Fmt.speed(trip.averageOverallSpeed),
-                     unit: "km/h", icon: "gauge.medium")
-            StatCard(title: "Moyenne en mouvement", value: Fmt.speed(trip.averageMovingSpeed),
-                     unit: "km/h", icon: "gauge.high")
-            StatCard(title: "Pointe", value: Fmt.speed(trip.maxSpeed), unit: "km/h", icon: "bolt.fill", tint: Theme.warn)
-            StatCard(title: "Arrêts", value: "\(trip.stopCount)", icon: "octagon.fill", tint: Theme.textSecondary)
-        }
-    }
-
-    // MARK: - Graphique et lecture
-
-    private var chartCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Vitesse").font(.headline)
-            Chart {
-                ForEach(model.samples) { sample in
-                    LineMark(x: .value("Heure", sample.date), y: .value("km/h", sample.speed))
-                        .foregroundStyle(Theme.accent)
-                        .interpolationMethod(.monotone)
-                }
-                ForEach(model.eventMarks) { mark in
-                    PointMark(x: .value("Heure", mark.event.timestamp), y: .value("km/h", mark.speed))
-                        .foregroundStyle(Theme.bad)
-                        .symbolSize(80)
-                }
-                if let sample = replaySample, replay > 0 {
-                    RuleMark(x: .value("Lecture", sample.date))
-                        .foregroundStyle(Theme.textSecondary.opacity(0.7))
-                        .annotation(position: .top, alignment: .center) {
-                            Text("\(Fmt.speed(sample.speed)) km/h")
-                                .font(.caption.weight(.semibold))
-                                .padding(4)
-                                .background(Theme.cardStrong, in: RoundedRectangle(cornerRadius: 6))
-                        }
-                }
+    private var placesCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            placeRow(title: "Départ", name: trip.startPlaceName, icon: "flag.fill") { choice in
+                trip.startPlaceID = choice?.id; trip.startPlaceName = choice?.name ?? ""
             }
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                    AxisGridLine()
-                    AxisValueLabel(format: .dateTime.hour().minute())
-                }
-            }
-            .frame(height: 190)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Rejouer le trajet", systemImage: "play.circle.fill")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.textSecondary)
-                Slider(value: $replay, in: 0...Double(max(model.samples.count - 1, 1)), step: 1)
-                if let sample = replaySample, replay > 0 {
-                    Text("\(Fmt.time(sample.date)) · \(Fmt.speed(sample.speed)) km/h")
-                        .font(.caption).foregroundStyle(Theme.textSecondary)
-                }
+            Divider()
+            placeRow(title: "Arrivée", name: trip.endPlaceName, icon: "flag.checkered") { choice in
+                trip.endPlaceID = choice?.id; trip.endPlaceName = choice?.name ?? ""
             }
         }
         .card()
     }
 
-    // MARK: - Événements
+    private func placeRow(title: String, name: String, icon: String, apply: @escaping (SavedPlace?) -> Void) -> some View {
+        HStack {
+            Label(title, systemImage: icon).font(.subheadline)
+            Spacer()
+            Menu {
+                Button("Aucun lieu") { update(apply, nil) }
+                ForEach(places) { place in
+                    Button { update(apply, place) } label: { Label(place.name, systemImage: place.icon) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(name.isEmpty ? "Non classé" : name)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(name.isEmpty ? Theme.textSecondary : Theme.accent)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(Theme.textSecondary)
+                }
+            }
+        }
+    }
 
-    private var eventsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Événements").font(.headline)
-            ForEach(trip.sortedEvents) { event in
-                HStack(spacing: 12) {
-                    Image(systemName: event.type.icon)
-                        .foregroundStyle(event.severity == .high ? Theme.bad : Theme.warn)
-                        .frame(width: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(event.type.label).font(.subheadline.weight(.semibold))
-                        Text("\(Fmt.time(event.timestamp)) · \(event.severity.label)")
+    /// Correction manuelle du classement des lieux uniquement (pas des données du trajet).
+    private func update(_ apply: (SavedPlace?) -> Void, _ place: SavedPlace?) {
+        apply(place)
+        trip.isPlaceUserSet = true
+        if !trip.startPlaceName.isEmpty, !trip.endPlaceName.isEmpty {
+            trip.name = trip.startPlaceName == trip.endPlaceName
+                ? "Trajet autour de \(trip.startPlaceName)" : "\(trip.startPlaceName) → \(trip.endPlaceName)"
+        }
+        trip.isSynced = false
+        try? context.save()
+    }
+
+    // MARK: - Aller-retour et comparaison
+
+    private func roundTripCard(_ other: Trip) -> some View {
+        let distance = trip.distance + other.distance
+        let duration = trip.duration + other.duration
+        let cost = [trip, other].compactMap { vehicleModel?.estimate(for: $0)?.cost }
+        return VStack(alignment: .leading, spacing: 10) {
+            Label("Aller-retour", systemImage: "arrow.left.arrow.right").font(.headline)
+            HStack(spacing: 10) {
+                roundFigure("Distance totale", "\(Fmt.km(distance))")
+                roundFigure("Durée totale", Fmt.duration(duration))
+                if cost.count == 2 { roundFigure("Coût estimé", "\(Fmt.number(cost.reduce(0, +), 2)) €") }
+            }
+            NavigationLink(value: other) {
+                HStack {
+                    Text("Trajet associé : \(other.displayName)").font(.footnote)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote)
+                }
+                .foregroundStyle(Theme.accent)
+            }
+        }
+        .card()
+    }
+
+    private func roundFigure(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption).foregroundStyle(Theme.textSecondary)
+            Text(value).font(.system(.subheadline, design: .rounded).weight(.semibold)).minimumScaleFactor(0.7).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var comparisonSection: some View {
+        AnalysisSection(title: "Comparaison · \(similar.count) trajet\(similar.count > 1 ? "s" : "") similaire\(similar.count > 1 ? "s" : "")",
+                        icon: "arrow.triangle.branch") {
+            if let me = trip.routeSummary {
+                let n = Double(similar.count)
+                VStack(spacing: 8) {
+                    comparisonRow("Distance", "\(Fmt.km(me.distance))", "\(Fmt.km(similar.map(\.distance).reduce(0, +) / n))")
+                    comparisonRow("Durée", Fmt.duration(me.duration), Fmt.duration(similar.map(\.duration).reduce(0, +) / n))
+                    comparisonRow("Moy. en mouvement", "\(Fmt.speed(me.averageMovingKmh)) km/h", "\(Fmt.speed(similar.map(\.averageMovingKmh).reduce(0, +) / n)) km/h")
+                    comparisonRow("Vitesse max", "\(Fmt.speed(me.maxKmh)) km/h", "\(Fmt.speed(similar.map(\.maxKmh).reduce(0, +) / n)) km/h")
+                    comparisonRow("Arrêts", "\(me.stopCount)", Fmt.number(similar.map { Double($0.stopCount) }.reduce(0, +) / n, 1))
+                    comparisonRow("Temps à l'arrêt", Fmt.duration(me.stoppedSeconds), Fmt.duration(similar.map(\.stoppedSeconds).reduce(0, +) / n))
+                    comparisonRow("Dépassements détectés", "\(me.speedingCount)", Fmt.number(similar.map { Double($0.speedingCount) }.reduce(0, +) / n, 1))
+                }
+                HStack {
+                    Spacer()
+                    Text("Ce trajet").font(.caption.weight(.semibold)).frame(width: 90, alignment: .trailing)
+                    Text("Moyenne").font(.caption.weight(.semibold)).frame(width: 90, alignment: .trailing)
+                }
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.top, -4)
+            }
+        }
+    }
+
+    private func comparisonRow(_ title: String, _ mine: String, _ average: String) -> some View {
+        HStack {
+            Text(title).font(.subheadline)
+            Spacer()
+            Text(mine).font(.subheadline.weight(.semibold)).monospacedDigit().frame(width: 90, alignment: .trailing)
+            Text(average).font(.subheadline).foregroundStyle(Theme.textSecondary).monospacedDigit().frame(width: 90, alignment: .trailing)
+        }
+    }
+
+    // MARK: - Analyses secondaires
+
+    @ViewBuilder
+    private var analysisSections: some View {
+        stopsSection
+        speedDistributionSection
+        limitsSection
+        if !model.eventMarks.isEmpty { eventsSection }
+        if let estimate = vehicleModel?.estimate(for: trip) { fuelSection(estimate) }
+        qualitySection
+        if let parking = model.analysis.parking { parkingSection(parking) }
+    }
+
+    private var stopsSection: some View {
+        AnalysisSection(title: "Arrêts · \(model.analysis.stops.count)", icon: "octagon.fill") {
+            if model.analysis.stops.isEmpty {
+                Text("Aucun arrêt détecté.").font(.footnote).foregroundStyle(Theme.textSecondary)
+            }
+            ForEach(model.analysis.stops) { stop in
+                Button { select(stop.start) } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(stop.kind.label).font(.subheadline.weight(.medium))
+                            Text("\(Fmt.time(stop.start)) → \(Fmt.time(stop.end))").font(.caption).foregroundStyle(Theme.textSecondary)
+                        }
+                        Spacer()
+                        Text(Fmt.duration(stop.duration)).font(.subheadline).monospacedDigit()
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            let stopped = model.analysis.stops.filter { $0.kind != .parking }.reduce(0) { $0 + $1.duration }
+            Text("Temps total à l'arrêt en cours de route : \(Fmt.duration(stopped)).")
+                .font(.caption).foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    private var speedDistributionSection: some View {
+        AnalysisSection(title: "Vitesses", icon: "speedometer") {
+            let seconds = model.analysis.speedBandSeconds
+            let total = max(seconds.reduce(0, +), 1)
+            ForEach(Array(seconds.enumerated()), id: \.offset) { index, value in
+                HStack(spacing: 10) {
+                    Text(TripAnalysis.speedBandLabels[index] + " km/h").font(.caption).frame(width: 84, alignment: .leading)
+                    GeometryReader { geo in
+                        Capsule().fill(Theme.cardStrong)
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(Theme.accent).frame(width: max(2, geo.size.width * value / total))
+                            }
+                    }
+                    .frame(height: 8)
+                    Text(Fmt.duration(value)).font(.caption).monospacedDigit().frame(width: 60, alignment: .trailing)
+                }
+            }
+            if !model.analysis.roads.isEmpty {
+                Divider().padding(.vertical, 4)
+                Text("Par type de route").font(.subheadline.weight(.semibold))
+                ForEach(model.analysis.roads) { road in
+                    HStack {
+                        Text(road.roadClass).font(.subheadline)
+                        Spacer()
+                        Text("\(Fmt.km(road.meters)) · \(Fmt.duration(road.seconds)) · \(Fmt.speed(road.averageKmh)) km/h")
+                            .font(.caption).foregroundStyle(Theme.textSecondary).monospacedDigit()
+                    }
+                }
+            }
+        }
+    }
+
+    private var limitsSection: some View {
+        AnalysisSection(title: "Limitations de vitesse", icon: "exclamationmark.triangle.fill") {
+            if !AppSettings.roadAnalysis {
+                Text("Analyse désactivée dans les réglages.").font(.footnote).foregroundStyle(Theme.textSecondary)
+            } else if !model.analysis.limitsChecked {
+                Text("Analyse en attente : une connexion est nécessaire pour consulter les limitations (OpenStreetMap).")
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
+                Button("Réessayer maintenant") {
+                    trip.roadAnalysisAttempts = 0
+                    Task { await RoadAnalysisService.analyze(trip, context: context); model.rebuild() }
+                }
+                .font(.footnote.weight(.semibold))
+            } else {
+                if model.analysis.speeding.isEmpty {
+                    Text("Aucun dépassement détecté sur les routes dont la limitation est connue.")
+                        .font(.footnote).foregroundStyle(Theme.textSecondary)
+                }
+                ForEach(model.analysis.speeding) { event in
+                    Button { select(event.start) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(Fmt.speed(event.maxKmh)) km/h pour \(Fmt.speed(event.limitKmh)) km/h")
+                                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.bad)
+                                Text("\(Fmt.time(event.start)) · +\(Fmt.speed(event.excessKmh)) km/h\(event.roadName.map { " · \($0)" } ?? "")")
+                                    .font(.caption).foregroundStyle(Theme.textSecondary)
+                            }
+                            Spacer()
+                            Text(Fmt.duration(event.duration)).font(.subheadline).monospacedDigit()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                if let note = model.analysis.limitsNote {
+                    Text(note).font(.caption).foregroundStyle(Theme.warn)
+                }
+                Text("Indications fournies à titre informatif d'après OpenStreetMap (limitations connues, tolérance de mesure incluse). Elles n'ont aucune valeur juridique.")
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
+            }
+        }
+    }
+
+    private var eventsSection: some View {
+        AnalysisSection(title: "Accélérations et freinages · \(model.eventMarks.count)", icon: "bolt.fill") {
+            ForEach(model.eventMarks) { mark in
+                Button { select(mark.event.timestamp) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: mark.event.type.icon)
+                            .foregroundStyle(mark.event.severity == .high ? Theme.bad : Theme.warn).frame(width: 26)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(mark.event.type.label).font(.subheadline.weight(.medium))
+                            Text("\(Fmt.time(mark.event.timestamp)) · \(Fmt.speed(mark.speed)) km/h · \(mark.event.severity.label)")
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
+                        }
+                        Spacer()
+                        Text(mark.event.type == .speedingPeak ? "\(Fmt.speed(mark.event.value)) km/h" : Fmt.g(mark.event.value))
+                            .font(.subheadline).monospacedDigit()
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func fuelSection(_ estimate: FuelTripEstimate) -> some View {
+        AnalysisSection(title: "Carburant (estimation)", icon: "fuelpump.fill") {
+            HStack(spacing: 10) {
+                roundFigure("Consommé", "\(Fmt.number(estimate.liters, 2)) \(trip.vehicle?.fuelType.quantityUnit ?? "L")")
+                roundFigure("Coût estimé", "\(Fmt.number(estimate.cost, 2)) €")
+                roundFigure("Au km", "\(Fmt.number(estimate.costPerKm, 2)) €")
+            }
+            Text("Estimation : consommation moyenne du véhicule × distance, au prix moyen des derniers pleins. Ce n'est pas une dépense enregistrée.")
+                .font(.caption).foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    private var qualitySection: some View {
+        AnalysisSection(title: "Qualité du GPS", icon: "location.fill") {
+            let a = model.analysis
+            HStack(spacing: 10) {
+                roundFigure("Positions précises", "\(Int((a.gpsGoodFraction * 100).rounded())) %")
+                roundFigure("Précision moyenne", "±\(Int(a.meanAccuracyMeters.rounded())) m")
+                roundFigure("Pertes de signal", "\(a.gaps.count)")
+            }
+            ForEach(a.gaps) { gap in
+                Button { select(gap.start) } label: {
+                    HStack {
+                        Text("Signal perdu à \(Fmt.time(gap.start))").font(.subheadline)
+                        Spacer()
+                        Text(gap.isPlausible ? "\(Fmt.duration(gap.duration)) · ≈ \(Fmt.number(gap.estimatedMeters / 1000, 2)) km estimés"
+                                             : "\(Fmt.duration(gap.duration)) · non reconstitué")
                             .font(.caption).foregroundStyle(Theme.textSecondary)
                     }
-                    Spacer()
-                    Text(event.type == .speedingPeak ? "\(Fmt.speed(event.value)) km/h" : Fmt.g(event.value))
-                        .font(.subheadline.weight(.semibold)).monospacedDigit()
                 }
+                .buttonStyle(.plain)
             }
+            Text("Les portions sans signal sont tracées en pointillés : une estimation en ligne droite, jamais une trace exacte.")
+                .font(.caption).foregroundStyle(Theme.textSecondary)
         }
-        .card()
+    }
+
+    private func parkingSection(_ parking: ParkingRecord) -> some View {
+        AnalysisSection(title: "Stationnement", icon: "parkingsign") {
+            HStack(spacing: 10) {
+                roundFigure("Heure", Fmt.time(parking.date))
+                roundFigure("Précision estimée", "±\(Int(parking.accuracyMeters.rounded())) m")
+                roundFigure("Confiance", parking.confidenceLabel)
+            }
+            Button {
+                let url = URL(string: "http://maps.apple.com/?ll=\(parking.latitude),\(parking.longitude)&q=Ma%20voiture")!
+                UIApplication.shared.open(url)
+            } label: {
+                Label("Ouvrir dans Plans", systemImage: "map.fill").font(.footnote.weight(.semibold))
+            }
+            Text("Position moyenne de \(parking.fixCount) relevés GPS stables, valeurs aberrantes écartées. La précision d'un iPhone reste de l'ordre de quelques mètres.")
+                .font(.caption).foregroundStyle(Theme.textSecondary)
+        }
     }
 
     // MARK: - Actions
@@ -304,8 +686,10 @@ struct TripDetailView: View {
             }
 
             Menu {
-                Button("Exporter en CSV") { export { try ExportService.csv(for: trip) } }
-                Button("Exporter en GPX") { export { try ExportService.gpx(for: trip) } }
+                Button("Rapport PDF") { exportPDF() }
+                Button("Données CSV") { export { try ExportService.csv(for: trip) } }
+                Button("Parcours GPX") { export { try ExportService.gpx(for: trip) } }
+                Button("Données JSON") { export { try ExportService.json(for: trip) } }
             } label: {
                 Label("Exporter", systemImage: "square.and.arrow.up")
                     .font(.headline)
@@ -325,5 +709,30 @@ struct TripDetailView: View {
 
     private func export(_ make: () throws -> URL) {
         do { shareItem = ShareItem(url: try make()) } catch { exportError = error.localizedDescription }
+    }
+
+    private func exportPDF() {
+        export {
+            try ExportService.pdf(for: trip, fuelEstimate: vehicleModel?.estimate(for: trip))
+        }
+    }
+}
+
+/// Section d'analyse repliable : garde l'écran épuré, les détails restent à un toucher.
+struct AnalysisSection<Content: View>: View {
+    let title: String
+    let icon: String
+    @ViewBuilder let content: () -> Content
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 10) { content() }
+                .padding(.top, 10)
+        } label: {
+            Label(title, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+        }
+        .tint(Theme.textSecondary)
+        .card()
     }
 }

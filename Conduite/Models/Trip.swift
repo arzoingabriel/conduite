@@ -44,6 +44,14 @@ final class Trip {
     var nightSeconds: Double = 0
     /// Tentatives d'interrogation des limitations (OpenStreetMap) : plafonnées pour respecter le serveur public.
     var roadAnalysisAttempts: Int = 0
+    /// Trajectoire sous-échantillonnée (~40 points, JSON [[lat, lon]]) pour comparer rapidement les itinéraires.
+    var routePathJSON: String = ""
+    /// Indication discrète : écart avec la durée habituelle sur un trajet similaire (vide si sans objet).
+    var habitNote: String = ""
+    /// Part des positions de précision ≤ 10 m (-1 = non calculée) et nombre de pertes de signal :
+    /// copiés hors du JSON d'analyse pour que les listes restent rapides.
+    var gpsGoodFraction: Double = -1
+    var gapCount: Int = 0
     var name: String = ""
     var isAutoDetected: Bool = false
     var isSynced: Bool = false

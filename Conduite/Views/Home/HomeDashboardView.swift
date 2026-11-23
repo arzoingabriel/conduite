@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import Charts
+import CoreLocation
 
 /// Page d'accueil : tableau de bord du véhicule actif. Le démarrage manuel reste possible via un petit bouton.
 struct HomeDashboardView: View {
@@ -8,12 +9,16 @@ struct HomeDashboardView: View {
     @Environment(LocalSyncService.self) private var sync
     @Query(sort: \Vehicle.createdAt) private var vehicles: [Vehicle]
     @Query(HomeDashboardView.pendingDescriptor) private var pendingTrips: [Trip]
+    @Query(filter: #Predicate<Trip> { $0.endDate != nil }, sort: \Trip.startDate, order: .reverse) private var finishedTrips: [Trip]
+    @Query private var places: [SavedPlace]
     @AppStorage(SettingsKey.activeVehicleID) private var activeID = ""
     @AppStorage(SettingsKey.autoDetect) private var autoDetect = true
     @AppStorage(SettingsKey.serverURL) private var serverURL = ""
 
     @State private var showAddVehicle = false
     @State private var showAddFuel = false
+    @State private var suggestionToSave: DestinationSuggestion?
+    @State private var dismissed = AppSettings.dismissedDestinations
 
     static var pendingDescriptor: FetchDescriptor<Trip> {
         FetchDescriptor<Trip>(predicate: #Predicate { $0.isSynced == false && $0.endDate != nil })
@@ -51,6 +56,9 @@ struct HomeDashboardView: View {
         .sheet(isPresented: $showAddFuel) {
             if let vehicle = selected { FuelEntryView(vehicle: vehicle) }
         }
+        .sheet(item: $suggestionToSave) { suggestion in
+            PlaceEditView(place: nil, prefill: CLLocationCoordinate2D(latitude: suggestion.latitude, longitude: suggestion.longitude))
+        }
     }
 
     // MARK: - En-tête
@@ -64,7 +72,6 @@ struct HomeDashboardView: View {
                 Text("Mes véhicules").font(.largeTitle.weight(.semibold))
             }
             Spacer()
-            statusDot
             Button {
                 if telemetry.authorization == .notDetermined {
                     telemetry.requestPermissions()
@@ -81,19 +88,6 @@ struct HomeDashboardView: View {
             .accessibilityLabel("Démarrer un trajet manuellement")
         }
         .padding(.top, 8)
-    }
-
-    @ViewBuilder
-    private var statusDot: some View {
-        if telemetry.state == .probing {
-            PillLabel(text: "Vérification", icon: "dot.radiowaves.left.and.right", color: Theme.accent)
-        } else if autoDetect, telemetry.authorization == .authorizedAlways {
-            PillLabel(text: "Auto", icon: "checkmark.circle.fill", color: Theme.good)
-        } else if autoDetect {
-            PillLabel(text: "Limitée", icon: "exclamationmark.triangle.fill", color: Theme.warn)
-        } else {
-            PillLabel(text: "Manuel", icon: "pause.circle.fill", color: Theme.textSecondary)
-        }
     }
 
     // MARK: - Sélecteur de véhicule
@@ -155,14 +149,24 @@ struct HomeDashboardView: View {
 
         fuelCard(model)
 
+        if let suggestion = currentSuggestion { suggestionCard(suggestion) }
+
         if let last = model.lastTrip {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Dernier trajet")
+                Text("Activité récente")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.textSecondary)
                     .textCase(.uppercase)
-                NavigationLink(value: last) { TripRow(trip: last).card() }
-                    .buttonStyle(.plain)
+                NavigationLink(value: last) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        TripRow(trip: last)
+                        if !last.habitNote.isEmpty {
+                            Text(last.habitNote).font(.footnote).foregroundStyle(Theme.textSecondary)
+                        }
+                    }
+                    .card()
+                }
+                .buttonStyle(.plain)
             }
         } else {
             VStack(spacing: 6) {
@@ -215,8 +219,33 @@ struct HomeDashboardView: View {
                 PillLabel(text: "\(model.driverTrips.count) trajet\(model.driverTrips.count > 1 ? "s" : "")",
                           color: Theme.textSecondary)
             }
+
+            if let parking = model.parking {
+                Divider()
+                HStack(spacing: 10) {
+                    Image(systemName: "parkingsign.circle.fill").font(.title3).foregroundStyle(Theme.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Garée \(parking.date.formatted(.relative(presentation: .named)))")
+                            .font(.subheadline.weight(.medium))
+                        Text("Précision estimée ±\(Int(parking.accuracy.rounded())) m · confiance \(confidenceLabel(parking.confidence))")
+                            .font(.caption).foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer()
+                    Button {
+                        let url = URL(string: "http://maps.apple.com/?ll=\(parking.coordinate.latitude),\(parking.coordinate.longitude)&q=Ma%20voiture")!
+                        UIApplication.shared.open(url)
+                    } label: {
+                        Image(systemName: "arrow.triangle.turn.up.right.circle.fill").font(.title2)
+                    }
+                    .accessibilityLabel("Itinéraire vers la voiture")
+                }
+            }
         }
         .card()
+    }
+
+    private func confidenceLabel(_ value: Double) -> String {
+        value >= 0.75 ? "élevée" : (value >= 0.45 ? "moyenne" : "faible")
     }
 
     /// État du suivi automatique, lisible d'un coup d'œil.
@@ -225,7 +254,8 @@ struct HomeDashboardView: View {
         if telemetry.state == .probing {
             PillLabel(text: "Vérification", icon: "dot.radiowaves.left.and.right", color: Theme.accent)
         } else if autoDetect, telemetry.authorization == .authorizedAlways {
-            PillLabel(text: "Suivi auto actif", icon: "checkmark.circle.fill", color: Theme.good)
+            PillLabel(text: telemetry.carConnected ? "Voiture détectée" : "Suivi auto actif",
+                      icon: telemetry.carConnected ? "car.fill" : "checkmark.circle.fill", color: Theme.good)
         } else if autoDetect {
             PillLabel(text: "Suivi limité", icon: "exclamationmark.triangle.fill", color: Theme.warn)
         } else {
@@ -292,12 +322,16 @@ struct HomeDashboardView: View {
                     Label("Plein", systemImage: "plus.circle.fill").font(.subheadline.weight(.semibold))
                 }
             }
-            if let stats = model.fuelStats {
+            if let result = model.fuelResult {
                 HStack(spacing: 10) {
-                    fuelFigure("Consommation", "\(Fmt.number(stats.consumption, 1)) \(model.vehicle.fuelType.consumptionUnit)")
-                    fuelFigure("Coût au km", "\(Fmt.number(stats.costPerKm, 2)) €")
-                    fuelFigure("Pour 100 km", "\(Fmt.number(stats.costPer100Km, 1)) €")
+                    fuelFigure("Consommation", "\(Fmt.number(result.consumption, 1)) \(model.vehicle.fuelType.consumptionUnit)")
+                    fuelFigure("Coût au km", "\(Fmt.number(result.costPerKm, 2)) €")
+                    fuelFigure("Pour 100 km", "\(Fmt.number(result.costPer100Km, 1)) €")
                 }
+                Text(result.reliability == .measured
+                     ? "Mesurée entre pleins complets avec compteur."
+                     : "Estimée avec les km suivis : renseignez le compteur à chaque plein pour une mesure fiable.")
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             } else {
                 Text("Ajoutez deux pleins complets avec le compteur pour voir la consommation et le coût au km.")
                     .font(.footnote).foregroundStyle(Theme.textSecondary)
@@ -318,6 +352,43 @@ struct HomeDashboardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // MARK: - Destination récurrente
+
+    private var currentSuggestion: DestinationSuggestion? {
+        let arrivals: [(point: GeoPoint, date: Date)] = finishedTrips
+            .filter { $0.isDriver && $0.transport == .car }
+            .compactMap { trip in
+                guard let parking = trip.analysis.parking else { return nil }
+                return (GeoPoint(latitude: parking.latitude, longitude: parking.longitude), trip.endDate ?? trip.startDate)
+            }
+        let saved = places.map { (point: GeoPoint(latitude: $0.latitude, longitude: $0.longitude), radius: $0.radius) }
+        let refused = dismissed.compactMap { text -> GeoPoint? in
+            let parts = text.split(separator: ",").compactMap { Double($0) }
+            return parts.count == 2 ? GeoPoint(latitude: parts[0], longitude: parts[1]) : nil
+        }
+        return RecurringDestinations.suggestions(arrivals: arrivals, savedPlaces: saved, dismissed: refused).first
+    }
+
+    private func suggestionCard(_ suggestion: DestinationSuggestion) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Lieu récurrent", systemImage: "mappin.and.ellipse").font(.subheadline.weight(.semibold))
+            Text("Vous vous rendez régulièrement à cet endroit. Voulez-vous l'enregistrer comme lieu ?")
+                .font(.subheadline)
+            Text("\(suggestion.visits) arrivées sur \(suggestion.distinctDays) jours différents")
+                .font(.caption).foregroundStyle(Theme.textSecondary)
+            HStack(spacing: 10) {
+                Button("Enregistrer") { suggestionToSave = suggestion }
+                    .buttonStyle(PrimaryButtonStyle())
+                Button("Pas maintenant") {
+                    dismissed.append(suggestion.key)
+                    AppSettings.dismissedDestinations = dismissed
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+        }
+        .card()
+    }
+
     // MARK: - Aucun véhicule
 
     private var emptyVehicleCard: some View {
@@ -335,4 +406,3 @@ struct HomeDashboardView: View {
         .card()
     }
 }
-

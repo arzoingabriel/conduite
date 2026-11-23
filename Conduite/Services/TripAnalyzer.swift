@@ -206,6 +206,23 @@ enum TripAnalyzer {
 // MARK: - Application à un trajet enregistré
 
 extension TripAnalyzer {
+    /// Trajectoire réduite à `count` points régulièrement répartis, au format JSON [[lat, lon]].
+    static func encodePath(_ samples: [TrackSample], count: Int) -> String {
+        guard samples.count >= 2 else { return "" }
+        let step = Double(samples.count - 1) / Double(count - 1)
+        let picked = (0..<count).map { samples[min(samples.count - 1, Int((Double($0) * step).rounded()))] }
+        let pairs = picked.map { [$0.latitude, $0.longitude] }
+        guard let data = try? JSONSerialization.data(withJSONObject: pairs),
+              let text = String(data: data, encoding: .utf8) else { return "" }
+        return text
+    }
+
+    static func decodePath(_ json: String) -> [GeoPoint] {
+        guard let data = json.data(using: .utf8),
+              let pairs = try? JSONSerialization.jsonObject(with: data) as? [[Double]] else { return [] }
+        return pairs.compactMap { $0.count == 2 ? GeoPoint(latitude: $0[0], longitude: $0[1]) : nil }
+    }
+
     static func samples(from trip: Trip, until end: Date? = nil) -> [TrackSample] {
         trip.sortedPoints
             .filter { end == nil || $0.timestamp <= end! }
@@ -236,6 +253,9 @@ extension TripAnalyzer {
         trip.nightMeters = fresh.nightMeters
         trip.nightSeconds = fresh.nightSeconds
         trip.estimatedMeters = fresh.estimatedMeters
+        trip.routePathJSON = encodePath(track, count: 40)
+        trip.gpsGoodFraction = fresh.gpsGoodFraction
+        trip.gapCount = fresh.gaps.count
 
         guard !trip.isModeUserSet else { return }
         let assessment = transitAssessment(track)

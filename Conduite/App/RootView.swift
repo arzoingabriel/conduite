@@ -20,7 +20,10 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             telemetry.refreshAuthorization()
-            Task { await sync.syncPending() }
+            Task {
+                await sync.syncPending()
+                await RoadAnalysisService.retryPending(context: Persistence.container.mainContext)
+            }
         }
     }
 }

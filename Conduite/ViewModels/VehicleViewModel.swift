@@ -1,19 +1,11 @@
 import Foundation
+import CoreLocation
 
 struct DayKm: Identifiable {
     let id: Date
     let label: String
     let kilometers: Double
     let isToday: Bool
-}
-
-struct FuelStats {
-    /// L/100 km (ou kWh/100 km).
-    var consumption: Double
-    /// Euros par km.
-    var costPerKm: Double
-    /// Euros pour 100 km.
-    var costPer100Km: Double { costPerKm * 100 }
 }
 
 /// Statistiques d'un véhicule pour la page d'accueil. Seuls les trajets où vous étiez conducteur comptent.
@@ -45,6 +37,7 @@ struct VehicleViewModel {
 
     var weekDuration: TimeInterval { weekTrips.reduce(0) { $0 + $1.duration } }
 
+    /// Vitesse moyenne de la semaine : en mouvement ou globale, selon le réglage.
     var weekAverageSpeed: Double {
         let moving = weekTrips.reduce(0) { $0 + $1.movingDuration }
         let total = weekTrips.reduce(0) { $0 + $1.duration }
@@ -78,32 +71,45 @@ struct VehicleViewModel {
         driverTrips.max { $0.startDate < $1.startDate }
     }
 
+    // MARK: Stationnement
+
+    var parking: (coordinate: CLLocationCoordinate2D, date: Date, accuracy: Double, confidence: Double)? {
+        guard let date = vehicle.parkedAt, vehicle.parkedLatitude != 0 || vehicle.parkedLongitude != 0 else { return nil }
+        return (CLLocationCoordinate2D(latitude: vehicle.parkedLatitude, longitude: vehicle.parkedLongitude),
+                date, vehicle.parkedAccuracy, vehicle.parkedConfidence)
+    }
+
     // MARK: Carburant
 
     var sortedFuelEntries: [FuelEntry] {
         (vehicle.fuelEntries ?? []).sorted { $0.date > $1.date }
     }
 
-    /// Consommation et coût au km, calculés entre pleins complets successifs dont le compteur est connu.
-    var fuelStats: FuelStats? {
-        let full = (vehicle.fuelEntries ?? [])
-            .filter { $0.isFullTank && $0.odometerKm > 0 && $0.quantity > 0 }
-            .sorted { $0.odometerKm < $1.odometerKm }
-        guard full.count >= 2 else { return nil }
-
-        var quantity = 0.0
-        var cost = 0.0
-        var km = 0.0
-        for index in 1..<full.count {
-            let distance = full[index].odometerKm - full[index - 1].odometerKm
-            guard distance > 0 else { continue }
-            km += distance
-            quantity += full[index].quantity
-            cost += full[index].totalCost
+    var fuelSamples: [FuelSample] {
+        (vehicle.fuelEntries ?? []).map {
+            FuelSample(date: $0.date, quantity: $0.quantity, totalCost: $0.totalCost,
+                       odometerKm: $0.odometerKm, isFullTank: $0.isFullTank)
         }
-        guard km > 0 else { return nil }
-        return FuelStats(consumption: quantity / km * 100, costPerKm: cost / km)
     }
+
+    /// Consommation et coût au km : mesurés (compteur) ou estimés (km suivis), clairement distingués.
+    var fuelResult: FuelResult? {
+        FuelMath.result(entries: fuelSamples) { from, to in
+            driverTrips.filter { $0.startDate >= from && $0.startDate < to }.reduce(0) { $0 + $1.distance } / 1000
+        }
+    }
+
+    var averagePricePerUnit: Double? { FuelMath.averagePrice(fuelSamples) }
+
+    /// Estimation (jamais une dépense réelle) du carburant et du coût d'un trajet.
+    func estimate(for trip: Trip) -> FuelTripEstimate? {
+        guard let result = fuelResult, let price = averagePricePerUnit else { return nil }
+        return FuelMath.tripEstimate(distanceMeters: trip.distance, consumptionPer100: result.consumption, pricePerUnit: price)
+    }
+
+    var monthlySpend: [(month: Date, euros: Double)] { FuelMath.monthlySpend(fuelSamples) }
+
+    var consumptionSeries: [(date: Date, per100: Double)] { FuelMath.consumptionSeries(fuelSamples) }
 
     var lastFuelEntry: FuelEntry? { sortedFuelEntries.first }
 }

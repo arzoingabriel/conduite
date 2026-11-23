@@ -25,12 +25,16 @@ struct SettingsView: View {
 
     @State private var testResult: String?
     @State private var isTesting = false
-    @State private var addingPlace = false
-    @State private var customPlaceName = ""
-    @State private var askCustomName = false
-    @State private var placeError: String?
+    @AppStorage(SettingsKey.roadAnalysis) private var roadAnalysis = true
+    @State private var showNewPlace = false
+    @State private var editingPlace: SavedPlace?
     @State private var confirmCleanup = false
     @State private var cleanupMessage: String?
+    @State private var carNames = AppSettings.carBluetoothNames
+    @State private var carMessage: String?
+    @State private var exportItem: ShareItem?
+    @State private var dataMessage: String?
+    @State private var showImporter = false
 
     var body: some View {
         Form {
@@ -39,6 +43,8 @@ struct SettingsView: View {
             detectionSection
             appearanceSection
             placesSection
+            carSection
+            privacySection
             serverSection
             dataSection
             #if DEBUG || SIMULATION
@@ -151,52 +157,75 @@ struct SettingsView: View {
     private var placesSection: some View {
         Section {
             ForEach(places) { place in
-                Label(place.name, systemImage: place.icon)
+                Button { editingPlace = place } label: {
+                    HStack {
+                        Label(place.name, systemImage: place.icon)
+                        Spacer()
+                        Text("\(Int(place.radius)) m").font(.footnote).foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                .foregroundStyle(.primary)
             }
             .onDelete { offsets in
                 for index in offsets { context.delete(places[index]) }
                 try? context.save()
+                PlaceClassifier.reclassifyAll(context: context)
             }
-            Button {
-                addingPlace = true
-            } label: {
-                Label("Ajouter ma position actuelle", systemImage: "plus.circle.fill")
+            Button { showNewPlace = true } label: {
+                Label("Ajouter un lieu", systemImage: "plus.circle.fill")
             }
         } header: {
-            Text("Lieux favoris")
+            Text("Lieux personnalisés")
         } footer: {
-            Text("Les trajets sont nommés automatiquement, par exemple « Maison → Travail ».")
+            Text("Domicile, travail, salle de sport… par adresse, position ou zone. Les trajets sont classés et nommés automatiquement (par exemple « Maison → Travail »). Nombre de lieux illimité.")
         }
-        .confirmationDialog("Enregistrer ma position comme…", isPresented: $addingPlace, titleVisibility: .visible) {
-            Button("Maison") { savePlace(named: "Maison", icon: "house.fill") }
-            Button("Travail") { savePlace(named: "Travail", icon: "briefcase.fill") }
-            Button("Autre lieu…") { customPlaceName = ""; askCustomName = true }
-            Button("Annuler", role: .cancel) {}
-        }
-        .alert("Nom du lieu", isPresented: $askCustomName) {
-            TextField("Ex. : Salle de sport", text: $customPlaceName)
-            Button("Enregistrer") {
-                let name = customPlaceName.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !name.isEmpty { savePlace(named: name, icon: "mappin.circle.fill") }
-            }
-            Button("Annuler", role: .cancel) {}
-        }
-        .alert("Position introuvable", isPresented: Binding(get: { placeError != nil }, set: { if !$0 { placeError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(placeError ?? "") }
+        .sheet(isPresented: $showNewPlace) { PlaceEditView(place: nil, prefill: nil) }
+        .sheet(item: $editingPlace) { PlaceEditView(place: $0, prefill: nil) }
     }
 
-    private func savePlace(named name: String, icon: String) {
-        Task {
-            let fetcher = LocationFetcher()
-            guard let location = await fetcher.fetch() else {
-                placeError = "Vérifiez que la localisation est autorisée, puis réessayez."
-                return
+    // MARK: - Voiture (Bluetooth / CarPlay)
+
+    private var carSection: some View {
+        Section {
+            if CarConnectionMonitor.shared.isCarConnected {
+                Label("Voiture détectée", systemImage: "car.fill").foregroundStyle(Theme.good)
             }
-            context.insert(SavedPlace(name: name, icon: icon,
-                                      latitude: location.coordinate.latitude,
-                                      longitude: location.coordinate.longitude))
-            try? context.save()
+            ForEach(carNames, id: \.self) { name in
+                Label(name, systemImage: "dot.radiowaves.left.and.right")
+            }
+            .onDelete { offsets in
+                carNames.remove(atOffsets: offsets)
+                AppSettings.carBluetoothNames = carNames
+            }
+            Button {
+                if let name = CarConnectionMonitor.shared.currentExternalOutputName {
+                    if !carNames.contains(name) { carNames.append(name) }
+                    AppSettings.carBluetoothNames = carNames
+                    CarConnectionMonitor.shared.evaluate()
+                    carMessage = "« \(name) » est associé à votre voiture."
+                } else {
+                    carMessage = "Connectez d'abord l'iPhone au Bluetooth de la voiture (audio), puis réessayez."
+                }
+            } label: {
+                Label("Associer le Bluetooth de ma voiture", systemImage: "plus.circle.fill")
+            }
+            if let carMessage { Text(carMessage).font(.footnote).foregroundStyle(Theme.textSecondary) }
+        } header: {
+            Text("Voiture")
+        } footer: {
+            Text("CarPlay et le Bluetooth associé servent d'indice pour démarrer et terminer le suivi plus vite quand l'app est active. iOS ne permet pas de réveiller une app fermée à cette connexion : la détection par mouvement reste le mécanisme principal, et la vitesse GPS confirme toujours un trajet.")
+        }
+    }
+
+    // MARK: - Confidentialité
+
+    private var privacySection: some View {
+        Section {
+            Toggle("Limitations de vitesse et types de route", isOn: $roadAnalysis)
+        } header: {
+            Text("Analyse routière")
+        } footer: {
+            Text("Pour connaître la limitation et le type de chaque route, le tracé d'un trajet terminé est envoyé une seule fois à OpenStreetMap (service Overpass). Aucun compte, aucun identifiant. Désactivez pour que les positions ne quittent jamais votre téléphone.")
         }
     }
 
@@ -246,18 +275,55 @@ struct SettingsView: View {
 
     private var dataSection: some View {
         Section {
+            Menu {
+                Button("Sauvegarde complète (JSON)") { exportData { try ExportService.fullJSON(context: context) } }
+                Button("Historique des trajets (CSV)") { exportData { try ExportService.tripsCSV(allTrips()) } }
+                Button("Statistiques (CSV)") { exportData { try ExportService.statsCSV(allTrips()) } }
+                Button("Bilan du mois (PDF)") {
+                    exportData { try ExportService.monthlyPDF(month: Date(), trips: allTrips(), vehicles: vehicles) }
+                }
+            } label: {
+                Label("Exporter mes données", systemImage: "square.and.arrow.up")
+            }
+            Button { showImporter = true } label: {
+                Label("Restaurer une sauvegarde", systemImage: "square.and.arrow.down")
+            }
             Button("Alléger les anciens trajets (plus de 90 jours)") { confirmCleanup = true }
+            if let dataMessage { Text(dataMessage).font(.footnote).foregroundStyle(Theme.textSecondary) }
             if let cleanupMessage { Text(cleanupMessage).font(.footnote).foregroundStyle(Theme.textSecondary) }
         } header: {
             Text("Données")
         } footer: {
-            Text("Supprime le détail GPS des vieux trajets mais garde leurs statistiques.")
+            Text("La sauvegarde JSON contient tout (trajets, positions, véhicules, pleins, lieux) et se restaure sur un autre iPhone sans rien supprimer. Enregistrez-la dans l'app Fichiers (iCloud Drive) pour une copie hors du téléphone.")
+        }
+        .sheet(item: $exportItem) { ShareSheet(url: $0.url) }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url):
+                do {
+                    let r = try ExportService.importJSON(from: url, context: context)
+                    PlaceClassifier.reclassifyAll(context: context)
+                    dataMessage = "Restauré : \(r.trips) trajet(s), \(r.vehicles) véhicule(s), \(r.fuel) plein(s), \(r.places) lieu(x). \(r.skipped) déjà présent(s), ignoré(s)."
+                } catch {
+                    dataMessage = error.localizedDescription
+                }
+            case .failure(let error):
+                dataMessage = error.localizedDescription
+            }
         }
         .confirmationDialog("Alléger les anciens trajets ?", isPresented: $confirmCleanup, titleVisibility: .visible) {
             Button("Alléger", role: .destructive) { cleanup() }
         } message: {
-            Text("Le tracé sur la carte et la courbe de vitesse de ces trajets seront supprimés.")
+            Text("Le tracé sur la carte et la courbe de vitesse de ces trajets seront supprimés ; leurs statistiques et analyses sont conservées. Exportez d'abord une sauvegarde si vous voulez garder les tracés.")
         }
+    }
+
+    private func allTrips() -> [Trip] {
+        (try? context.fetch(FetchDescriptor<Trip>(predicate: #Predicate { $0.endDate != nil }))) ?? []
+    }
+
+    private func exportData(_ make: () throws -> URL) {
+        do { exportItem = ShareItem(url: try make()); dataMessage = nil } catch { dataMessage = error.localizedDescription }
     }
 
     private func cleanup() {

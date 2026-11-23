@@ -115,6 +115,41 @@ enum SimulationService {
         }
     }
 
+    /// Trajet de tram/métro simulé : accélérations douces, arrêts réguliers de ~25 s. Doit être détecté comme transport en commun.
+    @MainActor
+    @discardableResult
+    static func generateTransitTrip(in context: ModelContext) -> Trip {
+        let start = Date().addingTimeInterval(-1_500)
+        let trip = Trip(startDate: start, isAutoDetected: true)
+        trip.name = "Tram simulé"
+        context.insert(trip)
+        trip.vehicle = VehicleStore.activeVehicle(in: context)
+
+        var t = 0.0
+        var lon = startLongitude
+        var speed = 0.0                                  // m/s
+        func add(_ v: Double) {
+            speed = v
+            lon += v / (111_320 * cos(startLatitude * .pi / 180))
+            let point = LocationPoint(timestamp: start.addingTimeInterval(t), latitude: startLatitude, longitude: lon,
+                                      speed: v * 3.6, altitude: 40, horizontalAccuracy: 6)
+            context.insert(point)
+            point.trip = trip
+            t += 1
+        }
+        for _ in 0..<15 { add(0) }
+        for _ in 0..<6 {
+            while speed < 17 { add(min(17, speed + 1.0)) }                   // accélération 1,0 m/s²
+            for _ in 0..<45 { add(17) }
+            while speed > 0 { add(max(0, speed - 1.0)) }
+            for _ in 0..<25 { add(0) }                                       // station
+        }
+        trip.endDate = start.addingTimeInterval(t)
+        TripMetrics.recompute(trip)
+        try? context.save()
+        return trip
+    }
+
     /// Véhicule de démonstration avec quelques pleins, pour voir la page d'accueil remplie.
     @MainActor
     @discardableResult
@@ -162,6 +197,12 @@ struct SimulationSection: View {
             Button("Générer un trajet simulé (18 min)") {
                 let trip = SimulationService.generateCompletedTrip(in: context)
                 message = "Trajet créé : \(Fmt.km(trip.distance)), \(trip.eventCount) événements."
+            }
+            Button("Générer un trajet de tram simulé") {
+                let trip = SimulationService.generateTransitTrip(in: context)
+                message = trip.transport == .transit
+                    ? "Détecté comme transport en commun (confiance \(Int(trip.transitConfidence * 100)) %)."
+                    : "Non détecté comme transport en commun (confiance \(Int(trip.transitConfidence * 100)) %)."
             }
             Button("Générer un trajet simulé en passager") {
                 SimulationService.generateCompletedTrip(in: context, minutes: 10, asPassenger: true)

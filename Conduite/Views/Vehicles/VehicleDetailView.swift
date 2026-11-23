@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import Charts
 
 /// Fiche d'un véhicule : chiffres clés, carburant, historique des pleins.
 struct VehicleDetailView: View {
@@ -80,11 +81,35 @@ struct VehicleDetailView: View {
                 }
             }
 
-            if let stats = model.fuelStats {
+            if let result = model.fuelResult {
                 HStack(spacing: 10) {
-                    figure("Consommation", "\(Fmt.number(stats.consumption, 1)) \(vehicle.fuelType.consumptionUnit)")
-                    figure("Coût au km", "\(Fmt.number(stats.costPerKm, 2)) €")
+                    figure("Consommation", "\(Fmt.number(result.consumption, 1)) \(vehicle.fuelType.consumptionUnit)")
+                    figure("Coût au km", "\(Fmt.number(result.costPerKm, 2)) €")
                 }
+                PillLabel(text: result.reliability == .measured ? "Valeurs mesurées" : "Valeurs estimées",
+                          icon: result.reliability == .measured ? "checkmark.seal.fill" : "questionmark.circle.fill",
+                          color: result.reliability == .measured ? Theme.good : Theme.warn)
+            }
+
+            if model.consumptionSeries.count >= 2 {
+                Text("Évolution de la consommation").font(.subheadline.weight(.semibold))
+                Chart(model.consumptionSeries, id: \.date) { point in
+                    LineMark(x: .value("Date", point.date), y: .value("L/100 km", point.per100))
+                        .foregroundStyle(Theme.accent).interpolationMethod(.monotone)
+                    PointMark(x: .value("Date", point.date), y: .value("L/100 km", point.per100))
+                        .foregroundStyle(Theme.accent)
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .frame(height: 120)
+            }
+
+            if model.monthlySpend.count >= 1 {
+                Text("Dépenses de carburant par mois").font(.subheadline.weight(.semibold))
+                Chart(model.monthlySpend, id: \.month) { bucket in
+                    BarMark(x: .value("Mois", bucket.month, unit: .month), y: .value("€", bucket.euros))
+                        .foregroundStyle(Theme.accent.gradient).cornerRadius(5)
+                }
+                .frame(height: 110)
             }
 
             let entries = model.sortedFuelEntries

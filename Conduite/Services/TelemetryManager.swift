@@ -370,6 +370,7 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
                 vehicle.parkedAccuracy = parking.accuracyMeters
                 vehicle.parkedConfidence = parking.confidence
             }
+            TripInsights.refreshHabitNote(for: current, context: context)
             try? context.save()
 
             NotificationService.shared.tripFinished(current)

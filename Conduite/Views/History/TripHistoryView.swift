@@ -26,6 +26,12 @@ struct TripRow: View {
                     if trip.stopCount > 0 {
                         Label("\(trip.stopCount)", systemImage: "octagon.fill")
                     }
+                    if trip.isNightTrip {
+                        Image(systemName: "moon.fill")
+                    }
+                    if trip.hasPoorGPS {
+                        Label("GPS faible", systemImage: "antenna.radiowaves.left.and.right.slash").foregroundStyle(Theme.warn)
+                    }
                 }
                 .font(.caption)
                 .foregroundStyle(Theme.textSecondary)
@@ -39,19 +45,39 @@ struct TripRow: View {
     }
 }
 
+extension Trip {
+    /// Trajet effectué pour l'essentiel entre le coucher et le lever du soleil.
+    var isNightTrip: Bool { duration > 0 && nightSeconds / duration >= 0.5 }
+
+    /// Qualité GPS notablement dégradée : information utile, sinon rien n'est affiché.
+    var hasPoorGPS: Bool {
+        gpsGoodFraction >= 0 && (gpsGoodFraction < 0.5 || gapCount >= 3)
+    }
+}
+
 struct TripHistoryView: View {
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<Trip> { $0.endDate != nil },
            sort: \Trip.startDate, order: .reverse) private var trips: [Trip]
     @State private var filter: DriverFilter = .all
+    @State private var nightOnly = false
+    @State private var search = ""
 
     private var filtered: [Trip] {
-        trips.filter {
+        trips.filter { trip in
             switch filter {
-            case .all: return true
-            case .driver: return $0.isDriver
-            case .passenger: return !$0.isDriver
+            case .all: break
+            case .driver: if !trip.isDriver { return false }
+            case .passenger: if trip.isDriver { return false }
             }
+            if nightOnly && !trip.isNightTrip { return false }
+            let query = search.trimmingCharacters(in: .whitespaces)
+            if !query.isEmpty {
+                let haystack = [trip.name, trip.startPlaceName, trip.endPlaceName, trip.vehicle?.name ?? "", trip.vehicle?.plate ?? ""]
+                    .joined(separator: " ")
+                if haystack.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) == nil { return false }
+            }
+            return true
         }
     }
 
@@ -102,13 +128,21 @@ struct TripHistoryView: View {
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Trajets")
             .navigationDestination(for: Trip.self) { TripDetailView(trip: $0) }
+            .searchable(text: $search, prompt: "Lieu, véhicule, nom")
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Picker("Filtre", selection: $filter) {
                         ForEach(DriverFilter.allCases) { Text($0.label).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    .frame(maxWidth: 280)
+                    .frame(maxWidth: 260)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { nightOnly.toggle() } label: {
+                        Image(systemName: nightOnly ? "moon.fill" : "moon")
+                    }
+                    .accessibilityLabel("Trajets de nuit")
+                    .accessibilityValue(nightOnly ? "activé" : "désactivé")
                 }
             }
         }
@@ -117,8 +151,9 @@ struct TripHistoryView: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: "road.lanes").font(.system(size: 44)).foregroundStyle(Theme.textSecondary)
-            Text(filter == .all ? "Aucun trajet" : "Aucun trajet dans cette catégorie").font(.headline)
-            Text("Vos trajets apparaîtront ici dès que vous aurez roulé.")
+            Text(trips.isEmpty ? "Aucun trajet" : "Aucun résultat").font(.headline)
+            Text(trips.isEmpty ? "Vos trajets apparaîtront ici dès que vous aurez roulé."
+                               : "Modifiez la recherche ou les filtres.")
                 .font(.subheadline).foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
         }

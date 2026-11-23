@@ -89,6 +89,65 @@ struct StatsViewModel {
         return (current - previous) / previous * 100
     }
 
+    // MARK: Nuit
+
+    /// Conduite entre le coucher et le lever du soleil.
+    func night(for period: StatsPeriod) -> (meters: Double, seconds: Double, share: Double) {
+        let list = trips(in: period)
+        let meters = list.reduce(0) { $0 + $1.nightMeters }
+        let seconds = list.reduce(0) { $0 + $1.nightSeconds }
+        let total = list.reduce(0) { $0 + $1.duration }
+        return (meters, seconds, total > 0 ? seconds / total : 0)
+    }
+
+    // MARK: Routes
+
+    /// Répartition par type de route (analyse OpenStreetMap), pour les trajets analysés.
+    func roadBreakdown(for period: StatsPeriod) -> [RoadStat] {
+        var totals: [String: RoadStat] = [:]
+        for trip in trips(in: period) {
+            for road in trip.analysis.roads {
+                var stat = totals[road.roadClass] ?? RoadStat(roadClass: road.roadClass, meters: 0, seconds: 0)
+                stat.meters += road.meters
+                stat.seconds += road.seconds
+                totals[road.roadClass] = stat
+            }
+        }
+        return RoadClass.all.compactMap { totals[$0] }
+    }
+
+    // MARK: Carburant
+
+    func periodStart(_ period: StatsPeriod) -> Date? {
+        period.days.flatMap { Calendar.current.date(byAdding: .day, value: -$0, to: Date()) }
+    }
+
+    /// Dépenses réellement enregistrées (pleins saisis) sur la période.
+    func recordedFuelSpend(for period: StatsPeriod, vehicles: [Vehicle]) -> Double {
+        let start = periodStart(period)
+        return vehicles.flatMap { $0.fuelEntries ?? [] }
+            .filter { start == nil || $0.date >= start! }
+            .reduce(0) { $0 + $1.totalCost }
+    }
+
+    /// Dépenses estimées d'après les trajets (consommation moyenne × distance × prix moyen) : une estimation.
+    func estimatedFuelSpend(for period: StatsPeriod) -> Double {
+        var vehicles: [UUID: (VehicleViewModel, FuelResult, Double)] = [:]
+        var total = 0.0
+        for trip in trips(in: period) {
+            guard let vehicle = trip.vehicle else { continue }
+            if vehicles[vehicle.id] == nil {
+                let model = VehicleViewModel(vehicle: vehicle)
+                guard let result = model.fuelResult, let price = model.averagePricePerUnit else { continue }
+                vehicles[vehicle.id] = (model, result, price)
+            }
+            guard let entry = vehicles[vehicle.id] else { continue }
+            total += FuelMath.tripEstimate(distanceMeters: trip.distance, consumptionPer100: entry.1.consumption,
+                                           pricePerUnit: entry.2)?.cost ?? 0
+        }
+        return total
+    }
+
     var weeklyKilometers: [WeekBucket] {
         let calendar = Calendar.current
         var buckets: [Date: Double] = [:]
