@@ -101,3 +101,9 @@ Aucune de ces fonctions n'a été essayée hors de scénarios synthétiques :
 7. **Précision du stationnement** : de l'ordre de quelques mètres au mieux, jamais centimétrique.
 8. **Carte** : tuiles Apple (nécessitent une connexion) ; le PDF dessine le parcours sans fond de carte.
 9. Les valeurs **estimées** (distance sans signal, consommation par trajet, dépenses estimées, métro) sont toujours signalées comme telles.
+
+## 11. Évolution demandée après la livraison : onglet Profil
+
+Le cahier des charges fixait exactement trois onglets. À votre demande explicite (« une page bilan et une page profil avec les réglages, les lieux »), un **quatrième onglet, Profil**, a été ajouté : véhicules, lieux, Bluetooth, réglages, données, analyse routière, serveur, à propos. Le Bilan ne contient plus que des statistiques. Le détail d'un trajet garde la carte en haut et se lit en trois pages (Résumé, Analyses, Options). Si vous préférez revenir à trois onglets, le Profil peut être replacé dans le Bilan.
+
+L'analyse routière utilise désormais quatre serveurs OpenStreetMap à tour de rôle (le principal était en panne le jour des essais) avec huit tentatives et un nouvel essai automatique à l'ouverture d'un trajet.

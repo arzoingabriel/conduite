@@ -30,13 +30,15 @@ server/serveur_test.py      Petit serveur de réception (Python, aucune dépenda
 docs/                       Compte rendu et recherche
 ```
 
-## Les trois onglets
+## Les quatre onglets
 
 1. **Conduite** : tableau de bord du véhicule (compteur estimé, semaine, graphique 7 jours, carburant, stationnement de la voiture, activité récente). Un petit bouton « lecture » permet un démarrage manuel ; sinon tout est automatique. Pendant un trajet : vitesse en grand, 4 chiffres, pause/terminer.
 2. **Trajets** : historique par jour, recherche (lieu, véhicule, nom), filtres Tous / Conducteur / Passager et trajets de nuit, balayage pour passer en passager. Chaque ligne : lieux, heure, distance, durée, vitesse max, moyenne en mouvement, arrêts.
-3. **Bilan** : 7 jours / 30 jours / total (distance, temps, trajets, vitesses moyennes globale et en mouvement, maximum), carburant (dépenses saisies et estimées, distinguées), conduite de nuit, types de route, bilan mensuel PDF.
+3. **Bilan** (statistiques seulement) : 7 jours / 30 jours / total (distance, temps, trajets, vitesses moyennes globale et en mouvement, maximum), carburant (dépenses saisies et estimées, distinguées), conduite de nuit, types de route, bilan mensuel PDF.
 
-Le détail d'un trajet réunit : carte et graphique de vitesse synchronisés (par horodatage), relecture animée 1×/2×/4×, arrêts classés, vitesses par plage, limitations de vitesse, accélérations et freinages, carburant estimé, qualité GPS, stationnement, comparaison avec les trajets similaires, aller-retour. Les analyses secondaires sont repliées.
+4. **Profil** : tout ce qui se règle ou se gère, rangé par rubrique avec un résumé sous chaque ligne : véhicules, lieux, voiture et Bluetooth, conduite et alertes, suivi automatique, apparence, données et exports, analyse routière, serveur local, à propos. Les alertes d'autorisation manquante y apparaissent aussi.
+
+Le détail d'un trajet garde la carte en haut et se lit en trois pages (Résumé, Analyses, Options). Il réunit : carte et graphique de vitesse synchronisés (par horodatage), relecture animée 1×/2×/4×, arrêts classés, vitesses par plage, limitations de vitesse, accélérations et freinages, carburant estimé, qualité GPS, stationnement, comparaison avec les trajets similaires, aller-retour. Les analyses secondaires sont repliées.
 
 ## Installer sur votre iPhone (compte Apple gratuit)
 

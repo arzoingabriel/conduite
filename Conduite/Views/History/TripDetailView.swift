@@ -3,6 +3,21 @@ import SwiftData
 import MapKit
 import Charts
 
+/// Les trois pages du détail : la carte reste visible au-dessus, seul le contenu change.
+enum DetailPage: String, CaseIterable, Identifiable {
+    case summary, analysis, options
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .summary: return "Résumé"
+        case .analysis: return "Analyses"
+        case .options: return "Options"
+        }
+    }
+}
+
 /// Détail d'un trajet : les données essentielles d'abord, les analyses secondaires dans des sections repliables.
 struct TripDetailView: View {
     let trip: Trip
@@ -27,6 +42,7 @@ struct TripDetailView: View {
     @State private var partner: Trip?
     @State private var analyzingRoads = false
     @State private var showFullMap = false
+    @State private var page: DetailPage = .summary
 
     init(trip: Trip) {
         self.trip = trip
@@ -44,25 +60,33 @@ struct TripDetailView: View {
     private var mergeCandidate: Trip? { TripActions.mergeCandidate(after: trip, in: allTrips) }
 
     var body: some View {
-        ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: 16) {
                 header
-                jumpBar(proxy)
-                mapCard.id("map")
-                if model.samples.count > 1 { speedCard.id("speed") }
-                statsGrid.id("stats")
-                if !trip.habitNote.isEmpty { habitNote }
-                driverCard
-                placesCard
-                if let partner { roundTripCard(partner) }
-                if !similar.isEmpty { comparisonSection }
-                VStack(spacing: 16) { analysisSections }.id("analysis")
-                actionsCard.id("actions")
+                mapCard
+
+                Picker("Page", selection: $page) {
+                    ForEach(DetailPage.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+
+                switch page {
+                case .summary:
+                    if model.samples.count > 1 { speedCard }
+                    statsGrid
+                    if !trip.habitNote.isEmpty { habitNote }
+                case .analysis:
+                    if let partner { roundTripCard(partner) }
+                    if !similar.isEmpty { comparisonSection }
+                    analysisSections
+                case .options:
+                    driverCard
+                    placesCard
+                    actionsCard
+                }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
-        }
         }
         .fullScreenCover(isPresented: $showFullMap) {
             FullScreenMapView(model: model, selectedTime: $selectedTime, onSelect: select)
@@ -109,31 +133,6 @@ struct TripDetailView: View {
     private func select(_ date: Date) {
         selectedTime = date
         replay.seek(to: date)
-    }
-
-    /// Raccourcis pour sauter directement à une partie de cette longue page.
-    private func jumpBar(_ proxy: ScrollViewProxy) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                jumpChip("Carte", "map.fill", proxy, "map")
-                if model.samples.count > 1 { jumpChip("Vitesse", "speedometer", proxy, "speed") }
-                jumpChip("Chiffres", "number", proxy, "stats")
-                jumpChip("Analyses", "chart.bar.doc.horizontal", proxy, "analysis")
-                jumpChip("Actions", "ellipsis.circle", proxy, "actions")
-            }
-        }
-    }
-
-    private func jumpChip(_ title: String, _ icon: String, _ proxy: ScrollViewProxy, _ id: String) -> some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(id, anchor: .top) }
-        } label: {
-            Label(title, systemImage: icon)
-                .font(.footnote.weight(.medium))
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Theme.card, in: Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     /// À l'ouverture, une analyse routière en attente est relancée automatiquement (les serveurs publics sont instables).
@@ -449,7 +448,7 @@ struct TripDetailView: View {
     }
 
     private var comparisonSection: some View {
-        AnalysisSection(title: "Comparaison · \(similar.count) trajet\(similar.count > 1 ? "s" : "") similaire\(similar.count > 1 ? "s" : "")",
+        AnalysisSection(startExpanded: true, title: "Comparaison · \(similar.count) trajet\(similar.count > 1 ? "s" : "") similaire\(similar.count > 1 ? "s" : "")",
                         icon: "arrow.triangle.branch") {
             if let me = trip.routeSummary {
                 let n = Double(similar.count)
@@ -496,7 +495,7 @@ struct TripDetailView: View {
     }
 
     private var stopsSection: some View {
-        AnalysisSection(title: "Arrêts · \(model.analysis.stops.count)", icon: "octagon.fill") {
+        AnalysisSection(startExpanded: true, title: "Arrêts · \(model.analysis.stops.count)", icon: "octagon.fill") {
             if model.analysis.stops.isEmpty {
                 Text("Aucun arrêt détecté.").font(.footnote).foregroundStyle(Theme.textSecondary)
             }
@@ -520,7 +519,7 @@ struct TripDetailView: View {
     }
 
     private var speedDistributionSection: some View {
-        AnalysisSection(title: "Vitesses", icon: "speedometer") {
+        AnalysisSection(startExpanded: true, title: "Vitesses", icon: "speedometer") {
             let seconds = model.analysis.speedBandSeconds
             let total = max(seconds.reduce(0, +), 1)
             ForEach(Array(seconds.enumerated()), id: \.offset) { index, value in
@@ -552,7 +551,7 @@ struct TripDetailView: View {
     }
 
     private var limitsSection: some View {
-        AnalysisSection(title: "Limitations de vitesse", icon: "exclamationmark.triangle.fill") {
+        AnalysisSection(startExpanded: true, title: "Limitations de vitesse", icon: "exclamationmark.triangle.fill") {
             if !AppSettings.roadAnalysis {
                 Text("Analyse désactivée dans les réglages.").font(.footnote).foregroundStyle(Theme.textSecondary)
             } else if !model.analysis.limitsChecked {
@@ -609,7 +608,7 @@ struct TripDetailView: View {
     }
 
     private var eventsSection: some View {
-        AnalysisSection(title: "Accélérations et freinages · \(model.eventMarks.count)", icon: "bolt.fill") {
+        AnalysisSection(startExpanded: true, title: "Accélérations et freinages · \(model.eventMarks.count)", icon: "bolt.fill") {
             ForEach(model.eventMarks) { mark in
                 Button { select(mark.event.timestamp) } label: {
                     HStack(spacing: 12) {
@@ -733,12 +732,19 @@ struct TripDetailView: View {
     }
 }
 
-/// Section d'analyse repliable : garde l'écran épuré, les détails restent à un toucher.
+/// Section d'analyse repliable : les rubriques principales sont ouvertes, les secondaires se déplient d'un toucher.
 struct AnalysisSection<Content: View>: View {
     let title: String
     let icon: String
-    @ViewBuilder let content: () -> Content
-    @State private var expanded = false
+    let content: () -> Content
+    @State private var expanded: Bool
+
+    init(startExpanded: Bool = false, title: String, icon: String, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.icon = icon
+        self.content = content
+        _expanded = State(initialValue: startExpanded)
+    }
 
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {

@@ -31,17 +31,6 @@ struct StatsAndSettingsView: View {
                         reportCard
                     }
 
-                    NavigationLink {
-                        SettingsView()
-                    } label: {
-                        HStack {
-                            Label("Réglages", systemImage: "gearshape.fill").font(.headline)
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(Theme.textSecondary)
-                        }
-                        .card()
-                    }
-                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
@@ -49,10 +38,6 @@ struct StatsAndSettingsView: View {
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Bilan")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Réglages")
-                }
                 if vehicles.count > 1 {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {

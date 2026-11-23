@@ -2,7 +2,47 @@ import SwiftUI
 import SwiftData
 import CoreLocation
 
+/// Les rubriques du profil : chacune ouvre une page courte et ciblée.
+enum SettingsSection: String, CaseIterable, Identifiable {
+    case vehicles, places, car, driving, detection, appearance, privacy, server, data, about
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .vehicles: return "Mes véhicules"
+        case .places: return "Mes lieux"
+        case .car: return "Voiture et Bluetooth"
+        case .driving: return "Conduite et alertes"
+        case .detection: return "Suivi automatique"
+        case .appearance: return "Apparence"
+        case .privacy: return "Analyse routière"
+        case .server: return "Serveur local"
+        case .data: return "Données et exports"
+        case .about: return "À propos"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .vehicles: return "car.fill"
+        case .places: return "mappin.and.ellipse"
+        case .car: return "dot.radiowaves.left.and.right"
+        case .driving: return "speedometer"
+        case .detection: return "location.fill"
+        case .appearance: return "circle.lefthalf.filled"
+        case .privacy: return "road.lanes"
+        case .server: return "server.rack"
+        case .data: return "square.and.arrow.up"
+        case .about: return "info.circle.fill"
+        }
+    }
+}
+
 struct SettingsView: View {
+    /// nil = toutes les rubriques ; sinon une seule page ciblée.
+    var only: SettingsSection? = nil
+
     @Environment(\.modelContext) private var context
     @Environment(TelemetryManager.self) private var telemetry
     @Environment(LocalSyncService.self) private var sync
@@ -38,25 +78,29 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            vehiclesSection
-            drivingSection
-            detectionSection
-            appearanceSection
-            placesSection
-            carSection
-            privacySection
-            serverSection
-            dataSection
-            #if DEBUG || SIMULATION
-            SimulationSection()
-            #endif
-            aboutSection
+            if shows(.vehicles) { vehiclesSection }
+            if shows(.places) { placesSection }
+            if shows(.car) { carSection }
+            if shows(.driving) { drivingSection }
+            if shows(.detection) { detectionSection }
+            if shows(.appearance) { appearanceSection }
+            if shows(.privacy) { privacySection }
+            if shows(.server) { serverSection }
+            if shows(.data) { dataSection }
+            if shows(.about) {
+                #if DEBUG || SIMULATION
+                SimulationSection()
+                #endif
+                aboutSection
+            }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("Réglages")
+        .navigationTitle(only?.title ?? "Réglages")
         .navigationBarTitleDisplayMode(.inline)
     }
+
+    private func shows(_ section: SettingsSection) -> Bool { only == nil || only == section }
 
     // MARK: - Véhicules
 

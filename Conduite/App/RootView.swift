@@ -43,6 +43,9 @@ struct MainTabView: View {
             StatsAndSettingsView()
                 .tabItem { Label("Bilan", systemImage: "chart.bar.xaxis") }
                 .tag(2)
+            ProfileView()
+                .tabItem { Label("Profil", systemImage: "person.crop.circle") }
+                .tag(3)
         }
         // Dès qu'un trajet démarre (automatiquement ou non), on revient sur l'écran de conduite.
         .onChange(of: telemetry.state) { _, state in

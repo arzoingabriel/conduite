@@ -72,16 +72,6 @@ struct HomeDashboardView: View {
                 Text("Mes véhicules").font(.largeTitle.weight(.semibold))
             }
             Spacer()
-            NavigationLink {
-                SettingsView()
-            } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.headline)
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.card, in: Circle())
-            }
-            .accessibilityLabel("Réglages")
             Button {
                 if telemetry.authorization == .notDetermined {
                     telemetry.requestPermissions()
