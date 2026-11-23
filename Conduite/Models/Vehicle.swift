@@ -31,6 +31,12 @@ final class Vehicle {
     var baseOdometerKm: Double = 0
     var baseDate: Date = Date()
     var createdAt: Date = Date()
+    /// Dernier stationnement connu (0/0 = aucun). Estimation avec précision et confiance.
+    var parkedLatitude: Double = 0
+    var parkedLongitude: Double = 0
+    var parkedAt: Date?
+    var parkedAccuracy: Double = 0
+    var parkedConfidence: Double = 0
 
     @Relationship(deleteRule: .nullify, inverse: \Trip.vehicle)
     var trips: [Trip]? = []

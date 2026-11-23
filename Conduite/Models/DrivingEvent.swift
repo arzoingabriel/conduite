@@ -13,6 +13,8 @@ final class DrivingEvent {
     var severityRawValue: String = EventSeverity.moderate.rawValue
     /// Force G enregistrée, ou vitesse en km/h pour `.speedingPeak`.
     var value: Double = 0
+    /// Vitesse du véhicule au moment de l'événement (km/h).
+    var speedKmh: Double = 0
     var trip: Trip?
 
     init(type: EventType = .hardBraking,

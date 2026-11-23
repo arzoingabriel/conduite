@@ -29,6 +29,28 @@ enum TripActions {
             .first { $0.startDate.timeIntervalSince(end) <= 45 * 60 }
     }
 
+    /// Reprise de circulation : un trajet qui démarre moins de 4 minutes après la fin du précédent, au même endroit,
+    /// est la suite du même déplacement (arrêt prolongé, embouteillage). Renvoie le trajet qui subsiste.
+    @MainActor
+    static func autoMergeIfResumed(_ trip: Trip, context: ModelContext) -> Trip {
+        guard trip.transport == .car, trip.isDriver, !trip.isModeUserSet,
+              let firstPoint = trip.sortedPoints.first else { return trip }
+        let tripID = trip.id
+        let descriptor = FetchDescriptor<Trip>(predicate: #Predicate { $0.endDate != nil && $0.id != tripID })
+        let candidates = ((try? context.fetch(descriptor)) ?? [])
+            .filter { $0.transport == .car && $0.isDriver && !$0.isModeUserSet && $0.startDate < trip.startDate }
+            .sorted { $0.startDate > $1.startDate }
+        guard let previous = candidates.first, let end = previous.endDate,
+              trip.startDate.timeIntervalSince(end) >= 0, trip.startDate.timeIntervalSince(end) <= 240,
+              previous.vehicle?.id == trip.vehicle?.id,
+              let lastPoint = previous.sortedPoints.last else { return trip }
+        let gap = RouteSimilarity.meters(GeoPoint(latitude: lastPoint.latitude, longitude: lastPoint.longitude),
+                                         GeoPoint(latitude: firstPoint.latitude, longitude: firstPoint.longitude))
+        guard gap <= 300 else { return trip }
+        merge(previous, with: trip, context: context)
+        return previous
+    }
+
     /// Rattache le second trajet au premier et recalcule les statistiques.
     @MainActor
     static func merge(_ first: Trip, with second: Trip, context: ModelContext) {

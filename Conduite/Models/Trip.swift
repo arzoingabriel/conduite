@@ -42,6 +42,8 @@ final class Trip {
     /// Mètres et secondes de conduite entre le coucher et le lever du soleil.
     var nightMeters: Double = 0
     var nightSeconds: Double = 0
+    /// Tentatives d'interrogation des limitations (OpenStreetMap) : plafonnées pour respecter le serveur public.
+    var roadAnalysisAttempts: Int = 0
     var name: String = ""
     var isAutoDetected: Bool = false
     var isSynced: Bool = false

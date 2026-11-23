@@ -40,6 +40,8 @@ enum AnalysisEngine {
             let dt = b.time.timeIntervalSince(a.time)
             guard dt >= minGap, dt <= maxGap else { continue }
             let meters = TripAnalyzer.distance(a.latitude, a.longitude, b.latitude, b.longitude)
+            // Véhicule resté sur place : c'est un arrêt (compté ailleurs), pas une perte de signal.
+            if meters < 50, a.speedKmh < TripAnalyzer.stopSpeedKmh, b.speedKmh < TripAnalyzer.stopSpeedKmh { continue }
             let plausible = meters / dt <= 60          // 216 km/h maximum
             result.append(GapRecord(id: UUID(), start: a.time, end: b.time,
                                     fromLatitude: a.latitude, fromLongitude: a.longitude,
@@ -54,15 +56,21 @@ enum AnalysisEngine {
     /// Distingue feu, embouteillage, arrêt temporaire, pause et stationnement final.
     static func classifyStops(_ stops: [StopInfo], samples: [TrackSample]) -> [StopRecord] {
         guard let first = samples.first?.time, let last = samples.last?.time else { return [] }
+        // Seuls les arrêts en cours de route comptent pour reconnaître un embouteillage.
+        let intermediate = stops.filter {
+            $0.start > first.addingTimeInterval(5) && $0.end < last.addingTimeInterval(-5)
+        }
         return stops.map { stop in
             let isFinal = stop.end >= last.addingTimeInterval(-5)
             let isInitial = stop.start <= first.addingTimeInterval(5)
             let kind: StopKind
             if isFinal && !isInitial {
                 kind = .parking
+            } else if isInitial {
+                kind = .temporary
             } else {
                 // Embouteillage : au moins 3 arrêts dans un rayon de 600 m et une fenêtre de 10 min.
-                let cluster = stops.filter {
+                let cluster = intermediate.filter {
                     abs($0.start.timeIntervalSince(stop.start)) <= 600
                         && TripAnalyzer.distance($0.latitude, $0.longitude, stop.latitude, stop.longitude) <= 600
                 }
@@ -133,6 +141,69 @@ enum AnalysisEngine {
         let good = samples.filter { $0.accuracy <= 10 }.count
         let mean = samples.map(\.accuracy).reduce(0, +) / Double(samples.count)
         return (Double(good) / Double(samples.count), mean)
+    }
+
+    // MARK: - Phases (usage interne : améliorent les calculs, aucune section dédiée dans l'interface)
+
+    enum Phase: String { case start, moving, stopped, resume, parked }
+
+    /// Découpe le trajet en phases : démarrage, circulation, arrêt, reprise, stationnement final.
+    static func phases(_ samples: [TrackSample]) -> [(phase: Phase, start: Date, end: Date)] {
+        guard samples.count > 1 else { return [] }
+        let stops = TripAnalyzer.stops(in: samples)
+        let last = samples.last!.time
+        var result: [(phase: Phase, start: Date, end: Date)] = []
+        var cursor = samples.first!.time
+        var firstMotion = true
+
+        func addMoving(until end: Date) {
+            guard end > cursor else { return }
+            if firstMotion {
+                let startEnd = min(end, cursor.addingTimeInterval(10))
+                result.append((.start, cursor, startEnd))
+                if end > startEnd { result.append((.moving, startEnd, end)) }
+                firstMotion = false
+            } else {
+                let resumeEnd = min(end, cursor.addingTimeInterval(10))
+                result.append((.resume, cursor, resumeEnd))
+                if end > resumeEnd { result.append((.moving, resumeEnd, end)) }
+            }
+        }
+
+        for stop in stops {
+            if stop.start > cursor { addMoving(until: stop.start) }
+            let isFinal = stop.end >= last.addingTimeInterval(-5)
+            result.append((isFinal ? .parked : .stopped, stop.start, stop.end))
+            cursor = stop.end
+        }
+        if last > cursor { addMoving(until: last) }
+        return result
+    }
+
+    /// Temps réellement passé en mouvement : tout sauf les arrêts et le stationnement.
+    static func movingSeconds(_ samples: [TrackSample]) -> TimeInterval {
+        phases(samples).filter { $0.phase != .stopped && $0.phase != .parked }
+            .reduce(0) { $0 + $1.end.timeIntervalSince($1.start) }
+    }
+
+    // MARK: - Analyse complète
+
+    /// Toutes les analyses qui ne dépendent pas du réseau.
+    static func fullAnalysis(_ samples: [TrackSample]) -> TripAnalysis {
+        var analysis = TripAnalysis()
+        analysis.stops = classifyStops(TripAnalyzer.stops(in: samples), samples: samples)
+        let found = gaps(samples)
+        analysis.gaps = found
+        analysis.estimatedMeters = found.reduce(0) { $0 + $1.estimatedMeters }
+        analysis.speedBandSeconds = speedBandSeconds(samples)
+        analysis.parking = parking(samples)
+        let q = quality(samples)
+        analysis.gpsGoodFraction = q.goodFraction
+        analysis.meanAccuracyMeters = q.meanAccuracy
+        let n = night(samples)
+        analysis.nightMeters = n.meters
+        analysis.nightSeconds = n.seconds
+        return analysis
     }
 
     // MARK: - Nuit

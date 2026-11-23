@@ -14,6 +14,9 @@ enum SettingsKey {
     static let haptics = "haptics"
     static let didOnboard = "didOnboard"
     static let activeVehicleID = "activeVehicleID"
+    static let roadAnalysis = "roadAnalysis"
+    static let carBluetoothNames = "carBluetoothNames"
+    static let dismissedDestinations = "dismissedDestinations"
 }
 
 /// Accès hors SwiftUI aux réglages (les vues utilisent `@AppStorage` avec les mêmes clés et valeurs par défaut).
@@ -32,7 +35,8 @@ enum AppSettings {
             SettingsKey.notifyTripEnd: true,
             SettingsKey.haptics: true,
             SettingsKey.didOnboard: false,
-            SettingsKey.activeVehicleID: ""
+            SettingsKey.activeVehicleID: "",
+            SettingsKey.roadAnalysis: true
         ])
     }
 
@@ -49,5 +53,18 @@ enum AppSettings {
     static var serverURL: String { (defaults.string(forKey: SettingsKey.serverURL) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     static var serverToken: String { (defaults.string(forKey: SettingsKey.serverToken) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     static var notifyTripEnd: Bool { defaults.bool(forKey: SettingsKey.notifyTripEnd) }
+    static var roadAnalysis: Bool { defaults.bool(forKey: SettingsKey.roadAnalysis) }
+
+    /// Noms des sorties Bluetooth que l'utilisateur a associées à sa voiture.
+    static var carBluetoothNames: [String] {
+        get { defaults.stringArray(forKey: SettingsKey.carBluetoothNames) ?? [] }
+        set { defaults.set(newValue, forKey: SettingsKey.carBluetoothNames) }
+    }
+
+    /// Destinations récurrentes déjà refusées, au format « lat,lon ».
+    static var dismissedDestinations: [String] {
+        get { defaults.stringArray(forKey: SettingsKey.dismissedDestinations) ?? [] }
+        set { defaults.set(newValue, forKey: SettingsKey.dismissedDestinations) }
+    }
     static var haptics: Bool { defaults.bool(forKey: SettingsKey.haptics) }
 }

@@ -60,10 +60,13 @@ enum TripAnalyzer {
         while i < samples.count {
             guard samples[i].speedKmh < stopSpeedKmh else { i += 1; continue }
             var j = i
-            // Une coupure de plus de 15 s (perte GPS) interrompt l'arrêt : ce n'est pas un arrêt mesuré.
+            // Une coupure de plus de 15 s (perte GPS) interrompt l'arrêt : ce n'est pas un arrêt mesuré,
+            // sauf si la position n'a pas bougé (véhicule resté sur place, par exemple entre deux trajets reliés).
             while j + 1 < samples.count,
                   samples[j + 1].speedKmh < stopSpeedKmh,
-                  samples[j + 1].time.timeIntervalSince(samples[j].time) <= 15 {
+                  samples[j + 1].time.timeIntervalSince(samples[j].time) <= 15
+                    || distance(samples[j].latitude, samples[j].longitude,
+                                samples[j + 1].latitude, samples[j + 1].longitude) < 50 {
                 j += 1
             }
             if samples[j].time.timeIntervalSince(samples[i].time) >= minStopDuration {
@@ -210,12 +213,29 @@ extension TripAnalyzer {
                                speedKmh: $0.speed, accuracy: $0.horizontalAccuracy) }
     }
 
-    /// Calcule arrêts, vitesse tenue et mode de déplacement. Ne touche pas au choix manuel de l'utilisateur.
-    static func apply(to trip: Trip, until end: Date? = nil) {
-        let track = samples(from: trip, until: end)
+    /// Calcule toutes les analyses factuelles du trajet (arrêts, stationnement, pertes de signal, nuit…) et le mode
+    /// de déplacement. Ne touche ni au choix manuel de l'utilisateur ni aux résultats routiers déjà obtenus.
+    static func apply(to trip: Trip) {
+        let track = samples(from: trip)
         let tripStops = stops(in: track)
         trip.stopCount = intermediateStops(tripStops, in: track).count
         trip.maxSpeedHoldSeconds = maxSpeedHold(track)
+
+        var analysis = trip.analysis
+        let fresh = AnalysisEngine.fullAnalysis(track)
+        analysis.stops = fresh.stops
+        analysis.gaps = fresh.gaps
+        analysis.speedBandSeconds = fresh.speedBandSeconds
+        analysis.parking = fresh.parking
+        analysis.nightMeters = fresh.nightMeters
+        analysis.nightSeconds = fresh.nightSeconds
+        analysis.gpsGoodFraction = fresh.gpsGoodFraction
+        analysis.meanAccuracyMeters = fresh.meanAccuracyMeters
+        analysis.estimatedMeters = fresh.estimatedMeters
+        trip.analysis = analysis
+        trip.nightMeters = fresh.nightMeters
+        trip.nightSeconds = fresh.nightSeconds
+        trip.estimatedMeters = fresh.estimatedMeters
 
         guard !trip.isModeUserSet else { return }
         let assessment = transitAssessment(track)

@@ -19,12 +19,17 @@ jobs:
           set -o pipefail
           DEVICE=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+( Pro)?' | head -1)
           echo "Simulateur : $DEVICE"
+          STATUS=0
           xcodebuild test \
             -project Conduite.xcodeproj \
             -scheme Conduite \
             -destination "platform=iOS Simulator,name=$DEVICE" \
-            CODE_SIGNING_ALLOWED=NO \
-            | grep -E "error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)|\*\* " | tail -n 80
+            CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || STATUS=$?
+          echo "=== ECHECS ==="
+          grep -E "\.swift:[0-9]+: error|failed \(" test.log | grep -v CoreData | head -n 40 || true
+          echo "=== RESUME ==="
+          grep -E "Executed [0-9]+ tests|TEST (SUCCEEDED|FAILED)|error: .*\.swift" test.log | tail -n 15 || true
+          exit $STATUS
 
   build:
     runs-on: macos-15

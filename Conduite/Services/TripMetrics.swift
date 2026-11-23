@@ -24,7 +24,9 @@ enum TripMetrics {
         let end = trip.endDate ?? pts.last?.timestamp ?? trip.startDate
         trip.distance = dist
         trip.duration = max(0, end.timeIntervalSince(trip.startDate))
-        trip.movingDuration = min(moving, trip.duration)
+        // Temps en mouvement : tout sauf les arrêts détectés (phases de conduite).
+        let phaseMoving = AnalysisEngine.movingSeconds(TripAnalyzer.samples(from: trip))
+        trip.movingDuration = min(phaseMoving > 0 ? phaseMoving : moving, trip.duration)
         trip.maxSpeed = pts.map(\.speed).max() ?? 0
         trip.averageSpeed = trip.averageSpeed(excludingStops: AppSettings.excludeStops)
         TripAnalyzer.apply(to: trip)

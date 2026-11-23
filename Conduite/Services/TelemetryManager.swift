@@ -67,6 +67,10 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var probeTask: Task<Void, Never>?
     @ObservationIgnored private var alertTask: Task<Void, Never>?
     @ObservationIgnored private var wantsAlways = false
+    @ObservationIgnored private var stopAnchor: CLLocation?
+    @ObservationIgnored private var carDisconnectedAt: Date?
+    @ObservationIgnored let carMonitor = CarConnectionMonitor.shared
+    private(set) var carConnected = false
 
     // Filtres de mouvement
     @ObservationIgnored private var smoothLong = 0.0
@@ -105,6 +109,10 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         NotificationService.shared.refreshSummaries(context: context)
         recoverUnfinishedTrips()
         activity.onAutomotive = { [weak self] start in self?.automotiveDetected(since: start) }
+        carMonitor.onChange = { [weak self] connected in self?.carConnectionChanged(connected) }
+        carMonitor.start()
+        carConnected = carMonitor.isCarConnected
+        Task { @MainActor in await RoadAnalysisService.retryPending(context: context) }
         if AppSettings.autoDetect {
             activity.start()
             if state == .idle {
@@ -184,6 +192,18 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
         guard region.identifier == "parked" else { return }
         beginProbing()
+    }
+
+    /// Indice « voiture » (CarPlay ou Bluetooth associé) : accélère la vérification au départ et la fin du trajet.
+    /// Il ne démarre jamais un trajet seul : la vitesse GPS doit le confirmer.
+    private func carConnectionChanged(_ connected: Bool) {
+        carConnected = connected
+        if connected {
+            carDisconnectedAt = nil
+            if state == .idle { beginProbing() }
+        } else if state.isActive {
+            carDisconnectedAt = now
+        }
     }
 
     private func automotiveDetected(since start: Date) {
@@ -284,18 +304,18 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         stopMotion()
         if !isSimulating { manager.stopUpdatingLocation() }
 
-        // Retire l'arrêt final (feu, parking) des données du trajet.
-        let late = (trip.points ?? []).filter { $0.timestamp > end }
-        late.forEach { context.delete($0) }
-
         trip.endDate = end
         trip.duration = max(0, end.timeIntervalSince(trip.startDate) - pausedTotal)
         trip.distance = distanceMeters
         trip.movingDuration = min(movingTime, trip.duration)
         trip.maxSpeed = maxSpeedKmh
         trip.averageSpeed = trip.averageSpeed(excludingStops: AppSettings.excludeStops)
-        // Arrêts, vitesse tenue et détection métro/train/tram à partir des points enregistrés.
-        TripAnalyzer.apply(to: trip, until: end)
+        // Arrêts, stationnement, pertes de signal, nuit et détection métro/train/tram, calculés AVANT de retirer
+        // les positions de l'arrêt final : elles servent à localiser précisément la voiture stationnée.
+        TripAnalyzer.apply(to: trip)
+        // Puis on retire l'arrêt final des données du trajet (l'heure d'arrivée est le début de cet arrêt).
+        let late = (trip.points ?? []).filter { $0.timestamp > end }
+        late.forEach { context.delete($0) }
         trip.isSynced = false
 
         let discarded = trip.distance < 500 || trip.duration < 60
@@ -333,14 +353,29 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
     /// Nom automatique, notification, synchronisation.
     private func postProcess(_ trip: Trip, context: ModelContext) {
         Task { @MainActor in
+            // Reprise de circulation : un trajet relancé tout de suite au même endroit n'est qu'un seul déplacement.
+            let current = TripActions.autoMergeIfResumed(trip, context: context)
             let places = (try? context.fetch(FetchDescriptor<SavedPlace>())) ?? []
-            let generated = await TripNamer.autoName(trip, places: places)
-            guard trip.modelContext != nil else { return }
-            trip.name = generated
+            PlaceClassifier.apply(to: current, places: places)
+            let generated = await TripNamer.autoName(current, places: places)
+            guard current.modelContext != nil else { return }
+            if !generated.isEmpty || current.name.isEmpty { current.name = generated }
+
+            // Dernier stationnement connu du véhicule (estimation, avec précision et confiance).
+            if current.transport == .car, current.isDriver,
+               let parking = current.analysis.parking, let vehicle = current.vehicle {
+                vehicle.parkedLatitude = parking.latitude
+                vehicle.parkedLongitude = parking.longitude
+                vehicle.parkedAt = parking.date
+                vehicle.parkedAccuracy = parking.accuracyMeters
+                vehicle.parkedConfidence = parking.confidence
+            }
             try? context.save()
-            NotificationService.shared.tripFinished(trip)
-            NotificationService.shared.speedRecordIfNeeded(for: trip, context: context)
+
+            NotificationService.shared.tripFinished(current)
+            NotificationService.shared.speedRecordIfNeeded(for: current, context: context)
             NotificationService.shared.refreshSummaries(context: context)
+            await RoadAnalysisService.analyze(current, context: context)
             await LocalSyncService.shared.syncPending()
         }
     }
@@ -355,6 +390,8 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         stoppedSince = nil
         pauseStartedAt = nil
         pausedTotal = 0
+        stopAnchor = nil
+        carDisconnectedAt = nil
         lastEventDate.removeAll()
         distanceMeters = 0
         maxSpeedKmh = 0
@@ -437,6 +474,10 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
     private func isValid(_ location: CLLocation) -> Bool {
         guard location.horizontalAccuracy >= 0, location.horizontalAccuracy <= maxAccuracy else { return false }
         guard location.speed >= 0 else { return false }
+        // Vitesse GPS peu fiable (incertitude supérieure à ~22 km/h) : le point est ignoré.
+        if location.speedAccuracy >= 0, location.speedAccuracy > 6 { return false }
+        // Horodatage non croissant : doublon ou position rejouée.
+        if let last = lastFixDate, location.timestamp <= last, !isSimulating { return false }
         if !isSimulating, abs(location.timestamp.timeIntervalSinceNow) > 15 { return false }
         return true
     }
@@ -469,8 +510,16 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
             if dt > 0 {
                 // Saut GPS aberrant (plus de 324 km/h) : on ignore le point.
                 if d / dt > 90 { return }
-                if location.speed >= 0.5 { distanceMeters += d }
-                if smoothed >= stopSpeedKmh { movingTime += min(dt, 5) }
+                // Perte de signal en roulant (tunnel, parking couvert) : la distance en ligne droite est ajoutée
+                // et le temps compté comme déplacement. C'est une estimation, signalée comme telle à l'analyse.
+                let wasMoving = (previousRawKmh ?? 0) >= 10
+                if dt >= 8, dt <= 900, wasMoving, rawKmh >= 3, d >= 30 {
+                    distanceMeters += d
+                    movingTime += dt
+                } else {
+                    if location.speed >= 0.5 { distanceMeters += d }
+                    if smoothed >= stopSpeedKmh { movingTime += min(dt, 5) }
+                }
 
                 // Repli GPS : chute de vitesse > 15 km/h en ~1 s.
                 if let before = previousRawKmh, dt <= 1.5, before - rawKmh > 15 {
@@ -487,15 +536,25 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         // Arrêt prolongé → fin automatique du trajet.
         isStopped = smoothed < stopSpeedKmh
         if isStopped {
-            if stoppedSince == nil { stoppedSince = location.timestamp }
+            if stoppedSince == nil {
+                stoppedSince = location.timestamp
+                stopAnchor = location
+            } else if let anchor = stopAnchor, location.distance(from: anchor) > 40 {
+                // Le véhicule avance au pas (embouteillage) : ce n'est pas un stationnement, on repart de zéro.
+                stoppedSince = location.timestamp
+                stopAnchor = location
+            }
+            // Voiture déconnectée (Bluetooth / CarPlay) : la fin du trajet est confirmée plus vite.
+            let delay = carDisconnectedAt != nil ? min(60, AppSettings.stopDelay) : AppSettings.stopDelay
             if let since = stoppedSince,
-               location.timestamp.timeIntervalSince(since) >= AppSettings.stopDelay,
+               location.timestamp.timeIntervalSince(since) >= delay,
                trip.isAutoDetected || distanceMeters > 200 {
                 finishTrip(endingAt: since)
                 return
             }
         } else {
             stoppedSince = nil
+            stopAnchor = nil
         }
 
         if smoothed > AppSettings.speedLimit {
@@ -611,6 +670,7 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
                                  timestamp: date,
                                  latitude: coordinate?.latitude ?? 0,
                                  longitude: coordinate?.longitude ?? 0)
+        event.speedKmh = currentSpeedKmh
         context.insert(event)
         event.trip = trip
         eventCount += 1
