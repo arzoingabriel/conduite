@@ -85,22 +85,20 @@ struct ProfileView: View {
                         row(section)
                     }
                     .buttonStyle(.plain)
-                    if index < sections.count - 1 { Divider().padding(.leading, 58) }
+                    if index < sections.count - 1 { Divider().padding(.leading, 16) }
                 }
             }
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .cardFlush()
         }
     }
 
     private func row(_ section: SettingsSection) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: section.icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 34, height: 34)
-                .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(section.title).font(.body.weight(.medium))
+            if section == .vehicles, let first = vehicles.first {
+                VehicleAvatar(vehicle: first, size: 40)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(section.title).font(.system(.body, design: .rounded).weight(.medium))
                 Text(summary(section)).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
             }
             Spacer()

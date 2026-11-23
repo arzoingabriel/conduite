@@ -2,36 +2,59 @@ import SwiftUI
 import UIKit
 
 struct CardModifier: ViewModifier {
+    var padding: CGFloat = 18
+
     func body(content: Content) -> some View {
         content
-            .padding(16)
+            .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.04), radius: 10, y: 3)
     }
 }
 
 extension View {
     func card() -> some View { modifier(CardModifier()) }
+
+    /// Carte sans marge intérieure (photo pleine largeur, listes).
+    func cardFlush() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.04), radius: 10, y: 3)
+    }
 }
 
+/// Petit titre en capitales espacées, sobre : remplace les icônes devant les libellés.
+struct Eyebrow: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(0.7)
+            .foregroundStyle(Theme.textSecondary)
+    }
+}
+
+/// Chiffre clé : libellé discret, grande valeur arrondie. Aucune icône (les paramètres `icon` et `tint` sont conservés
+/// pour la compatibilité des écrans, mais ne sont plus affichés).
 struct StatCard: View {
     let title: String
     let value: String
     var unit: String = ""
-    let icon: String
+    var icon: String = ""
     var tint: Color = Theme.accent
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: icon).foregroundStyle(tint)
-                Text(title).foregroundStyle(Theme.textSecondary)
-            }
-            .font(.footnote.weight(.medium))
-
+        VStack(alignment: .leading, spacing: 8) {
+            Eyebrow(title).lineLimit(1).minimumScaleFactor(0.8)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .font(.system(size: 28, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
@@ -45,42 +68,53 @@ struct StatCard: View {
     }
 }
 
-/// Icône de tête d'une ligne de trajet : voiture, passager ou transport en commun. Aucune note.
-struct TripLeadingIcon: View {
-    let trip: Trip
+/// Vignette du véhicule : sa photo si elle existe, sinon ses initiales. C'est le « vrai véhicule » des listes.
+struct VehicleAvatar: View {
+    let vehicle: Vehicle?
+    var size: CGFloat = 46
+    /// Texte affiché à la place des initiales (ex. « Tram » pour un transport en commun).
+    var fallback: String?
 
-    private var symbol: String {
-        if trip.transport == .transit { return "tram.fill" }
-        return trip.isDriver ? "car.fill" : "person.2.fill"
+    private var monogram: String {
+        if let fallback { return fallback }
+        let words = (vehicle?.name ?? "").split(separator: " ").prefix(2)
+        let letters = words.compactMap { $0.first }.map { String($0).uppercased() }.joined()
+        return letters.isEmpty ? "–" : letters
     }
-
-    private var tint: Color { trip.isDriver ? Theme.accent : Theme.textSecondary }
 
     var body: some View {
         ZStack {
-            Circle().fill(tint.opacity(0.14))
-            Image(systemName: symbol).font(.subheadline).foregroundStyle(tint)
+            if let image = VehicleImageCache.thumb(for: vehicle) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Theme.cardStrong
+                Text(monogram)
+                    .font(.system(size: size * 0.32, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.textSecondary)
+            }
         }
-        .frame(width: 44, height: 44)
-        .accessibilityLabel(trip.transport == .transit ? "Transport en commun" : (trip.isDriver ? "Conducteur" : "Passager"))
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+        .accessibilityHidden(true)
     }
 }
 
+/// Étiquette discrète : un point de couleur et du texte, sans icône.
 struct PillLabel: View {
     let text: String
     var icon: String?
     var color: Color = Theme.accent
 
     var body: some View {
-        HStack(spacing: 5) {
-            if let icon { Image(systemName: icon) }
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 6, height: 6)
             Text(text)
         }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(color)
+        .font(.caption.weight(.medium))
+        .foregroundStyle(.primary.opacity(0.85))
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(color.opacity(0.14), in: Capsule())
+        .background(color.opacity(0.12), in: Capsule())
     }
 }
 
@@ -106,7 +140,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .font(.headline)
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(color, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(color, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }

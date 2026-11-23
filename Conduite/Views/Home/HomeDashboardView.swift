@@ -101,10 +101,14 @@ struct HomeDashboardView: View {
                         VehicleStore.setActive(vehicle)
                         activeID = vehicle.id.uuidString
                     } label: {
-                        Text(vehicle.name.isEmpty ? "Véhicule" : vehicle.name)
-                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
+                        HStack(spacing: 8) {
+                            VehicleAvatar(vehicle: vehicle, size: 24)
+                            Text(vehicle.name.isEmpty ? "Véhicule" : vehicle.name)
+                                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                        }
+                            .padding(.leading, 8)
+                            .padding(.trailing, 14)
+                            .padding(.vertical, 6)
                             .foregroundStyle(isSelected ? Theme.background : Theme.textSecondary)
                             .background(isSelected ? Color.primary : Theme.card, in: Capsule())
                     }
@@ -187,65 +191,78 @@ struct HomeDashboardView: View {
     }
 
     private func heroCard(_ model: VehicleViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(model.vehicle.name.isEmpty ? "Véhicule" : model.vehicle.name).font(.headline)
-                    Text([model.vehicle.plate, model.vehicle.fuelType.label].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.footnote).foregroundStyle(Theme.textSecondary)
-                }
-                Spacer()
-                trackingBadge
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.textSecondary)
-                    .accessibilityHidden(true)
+        VStack(spacing: 0) {
+            if let photo = VehicleImageCache.photo(for: model.vehicle) {
+                Image(uiImage: photo)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(height: 176)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Compteur estimé").font(.footnote).foregroundStyle(Theme.textSecondary)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(Fmt.number(model.odometerKm))
-                        .font(.system(size: 36, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-                    Text("km").font(.subheadline).foregroundStyle(Theme.textSecondary)
-                }
-            }
-
-            HStack(spacing: 8) {
-                if let change = model.weekChangePercent {
-                    PillLabel(text: "\(change >= 0 ? "+" : "")\(Fmt.number(change)) % cette semaine",
-                              icon: change >= 0 ? "arrow.up.right" : "arrow.down.right",
-                              color: Theme.good)
-                }
-                PillLabel(text: "\(model.driverTrips.count) trajet\(model.driverTrips.count > 1 ? "s" : "")",
-                          color: Theme.textSecondary)
-            }
-
-            if let parking = model.parking {
-                Divider()
-                HStack(spacing: 10) {
-                    Image(systemName: "parkingsign.circle.fill").font(.title3).foregroundStyle(Theme.accent)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Garée \(parking.date.formatted(.relative(presentation: .named)))")
-                            .font(.subheadline.weight(.medium))
-                        Text("Précision estimée ±\(Int(parking.accuracy.rounded())) m · confiance \(confidenceLabel(parking.confidence))")
-                            .font(.caption).foregroundStyle(Theme.textSecondary)
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.vehicle.name.isEmpty ? "Véhicule" : model.vehicle.name)
+                            .font(.system(.title3, design: .rounded).weight(.semibold))
+                        Text([model.vehicle.plate, model.vehicle.fuelType.label].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.footnote).foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
-                    Button {
-                        let url = URL(string: "http://maps.apple.com/?ll=\(parking.coordinate.latitude),\(parking.coordinate.longitude)&q=Ma%20voiture")!
-                        UIApplication.shared.open(url)
-                    } label: {
-                        Image(systemName: "arrow.triangle.turn.up.right.circle.fill").font(.title2)
+                    trackingBadge
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Eyebrow("Compteur estimé")
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(Fmt.number(model.odometerKm))
+                            .font(.system(size: 40, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .minimumScaleFactor(0.6)
+                            .lineLimit(1)
+                        Text("km").font(.subheadline).foregroundStyle(Theme.textSecondary)
                     }
-                    .accessibilityLabel("Itinéraire vers la voiture")
+                }
+
+                HStack(spacing: 8) {
+                    if let change = model.weekChangePercent {
+                        PillLabel(text: "\(change >= 0 ? "+" : "")\(Fmt.number(change)) % cette semaine", color: Theme.good)
+                    }
+                    PillLabel(text: "\(model.driverTrips.count) trajet\(model.driverTrips.count > 1 ? "s" : "")",
+                              color: Theme.textSecondary)
+                    Spacer()
+                    Text("Fiche")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+
+                if let parking = model.parking {
+                    Divider()
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Garée \(parking.date.formatted(.relative(presentation: .named)))")
+                                .font(.subheadline.weight(.medium))
+                            Text("Précision ±\(Int(parking.accuracy.rounded())) m · confiance \(confidenceLabel(parking.confidence))")
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
+                        }
+                        Spacer()
+                        Button {
+                            let url = URL(string: "http://maps.apple.com/?ll=\(parking.coordinate.latitude),\(parking.coordinate.longitude)&q=Ma%20voiture")!
+                            UIApplication.shared.open(url)
+                        } label: {
+                            Text("Itinéraire")
+                                .font(.footnote.weight(.semibold))
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .background(Theme.accent.opacity(0.12), in: Capsule())
+                        }
+                    }
                 }
             }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .card()
+        .cardFlush()
     }
 
     private func confidenceLabel(_ value: Double) -> String {
@@ -283,9 +300,7 @@ struct HomeDashboardView: View {
 
     private func smallCard(icon: String, tint: Color, title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label { Text(title).foregroundStyle(Theme.textSecondary) } icon: { Image(systemName: icon).foregroundStyle(tint) }
-                .font(.caption)
-                .lineLimit(1)
+            Eyebrow(title).lineLimit(1)
             Text(value)
                 .font(.system(.headline, design: .rounded))
                 .monospacedDigit()
@@ -300,7 +315,7 @@ struct HomeDashboardView: View {
     private func weekChart(_ model: VehicleViewModel) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("7 derniers jours").font(.subheadline.weight(.semibold))
+                Text("7 derniers jours").font(.system(.headline, design: .rounded))
                 Spacer()
                 Text("km par jour").font(.caption).foregroundStyle(Theme.textSecondary)
             }
@@ -320,10 +335,12 @@ struct HomeDashboardView: View {
     private func fuelCard(_ model: VehicleViewModel) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Carburant", systemImage: "fuelpump.fill").font(.subheadline.weight(.semibold))
+                Text("Carburant").font(.system(.headline, design: .rounded))
                 Spacer()
                 Button { showAddFuel = true } label: {
-                    Label("Plein", systemImage: "plus.circle.fill").font(.subheadline.weight(.semibold))
+                    Text("+ Plein").font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(Theme.accent.opacity(0.12), in: Capsule())
                 }
             }
             if let result = model.fuelResult {
@@ -375,7 +392,7 @@ struct HomeDashboardView: View {
 
     private func suggestionCard(_ suggestion: DestinationSuggestion) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Lieu récurrent", systemImage: "mappin.and.ellipse").font(.subheadline.weight(.semibold))
+            Eyebrow("Lieu récurrent")
             Text("Vous vous rendez régulièrement à cet endroit. Voulez-vous l'enregistrer comme lieu ?")
                 .font(.subheadline)
             Text("\(suggestion.visits) arrivées sur \(suggestion.distinctDays) jours différents")

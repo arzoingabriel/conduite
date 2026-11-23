@@ -47,18 +47,30 @@ struct VehicleDetailView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Compteur estimé").font(.footnote).foregroundStyle(Theme.textSecondary)
+        VStack(spacing: 0) {
+            if let photo = VehicleImageCache.photo(for: vehicle) {
+                Image(uiImage: photo)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(height: 210)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Eyebrow("Compteur estimé")
                 Text("\(Fmt.number(model.odometerKm)) km")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .font(.system(size: 36, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                 Text([vehicle.plate, vehicle.fuelType.label].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.footnote).foregroundStyle(Theme.textSecondary)
+                if !vehicle.photoCredit.isEmpty {
+                    Text("Photo : \(vehicle.photoCredit)").font(.caption2).foregroundStyle(Theme.textSecondary)
+                }
             }
-            Spacer()
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .card()
+        .cardFlush()
     }
 
     private var figuresGrid: some View {

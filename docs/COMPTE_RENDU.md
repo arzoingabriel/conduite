@@ -107,3 +107,10 @@ Aucune de ces fonctions n'a été essayée hors de scénarios synthétiques :
 Le cahier des charges fixait exactement trois onglets. À votre demande explicite (« une page bilan et une page profil avec les réglages, les lieux »), un **quatrième onglet, Profil**, a été ajouté : véhicules, lieux, Bluetooth, réglages, données, analyse routière, serveur, à propos. Le Bilan ne contient plus que des statistiques. Le détail d'un trajet garde la carte en haut et se lit en trois pages (Résumé, Analyses, Options). Si vous préférez revenir à trois onglets, le Profil peut être replacé dans le Bilan.
 
 L'analyse routière utilise désormais quatre serveurs OpenStreetMap à tour de rôle (le principal était en panne le jour des essais) avec huit tentatives et un nouvel essai automatique à l'ouverture d'un trajet.
+
+## 12. Refonte visuelle et photo du véhicule
+
+- **Design** : fond et cartes plus sobres (rayon 24, filet fin, ombre très légère), typographie arrondie, libellés en petites capitales, pastilles réduites à un point de couleur et du texte. Les icônes décoratives ont été retirées des cartes, des chiffres clés, de l'historique et du Profil ; les icônes de la barre d'onglets restent.
+- **Liste des trajets** : à gauche la vignette du **vrai véhicule** (photo, sinon ses initiales) ; le titre, l'heure, la durée et le véhicule à côté ; la distance et la vitesse max à droite. Les trajets passager et transport en commun n'affichent pas le véhicule.
+- **Photo du véhicule** : à choisir dans la photothèque, ou trouvée automatiquement à partir du modèle exact (Wikipédia, jusqu'à 4 propositions). Seul le nom du modèle est envoyé, jamais une position. La source de la photo est affichée sur la fiche. La photo apparaît sur l'accueil, la fiche, les pastilles et la liste.
+- **Limite** : la sauvegarde JSON n'inclut pas les photos (poids) ; elles sont à remettre après une restauration. La photo trouvée est l'image de l'article du modèle : elle peut ne pas correspondre à votre couleur ou à votre finition, d'où la possibilité de choisir la vôtre.

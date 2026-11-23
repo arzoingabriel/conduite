@@ -22,14 +22,15 @@ extension Color {
 }
 
 enum Theme {
-    static let accent = Color(light: 0x1E6BFF, dark: 0x5B9BFF)
-    static let good = Color(light: 0x16A34A, dark: 0x34D399)
-    static let warn = Color(light: 0xE08600, dark: 0xFBBF24)
+    static let accent = Color(light: 0x2563EB, dark: 0x7CA6FF)
+    static let good = Color(light: 0x15803D, dark: 0x4ADE80)
+    static let warn = Color(light: 0xC2410C, dark: 0xFBBF24)
     static let bad = Color(light: 0xDC2626, dark: 0xF87171)
-    static let background = Color(light: 0xF2F4F8, dark: 0x0B0F17)
-    static let card = Color(light: 0xFFFFFF, dark: 0x151B27)
-    static let cardStrong = Color(light: 0xE8ECF4, dark: 0x1E2636)
-    static let textSecondary = Color(light: 0x5B6475, dark: 0x9AA4B5)
+    static let background = Color(light: 0xF5F6F8, dark: 0x090B0F)
+    static let card = Color(light: 0xFFFFFF, dark: 0x13161C)
+    static let cardStrong = Color(light: 0xECEEF2, dark: 0x1D2129)
+    static let hairline = Color(light: 0xE5E7EB, dark: 0x252A33)
+    static let textSecondary = Color(light: 0x6B7280, dark: 0x9BA3B0)
 
     static func speedColor(_ kmh: Double, limit: Double) -> Color {
         if kmh >= limit { return bad }

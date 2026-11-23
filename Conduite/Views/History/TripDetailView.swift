@@ -158,13 +158,16 @@ struct TripDetailView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: trip.transport == .transit ? "tram.fill" : "car.fill").foregroundStyle(Theme.accent)
-                Text("\(trip.startDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) · \(Fmt.time(trip.startDate)) → \(Fmt.time(trip.endDate ?? trip.startDate))")
-                    .font(.subheadline.weight(.medium))
-            }
-            if let vehicle = trip.vehicle {
-                Text(vehicle.name).font(.footnote).foregroundStyle(Theme.textSecondary)
+            HStack(spacing: 12) {
+                if trip.isDriver && trip.transport == .car {
+                    VehicleAvatar(vehicle: trip.vehicle, size: 44)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(trip.startDate.formatted(.dateTime.weekday(.wide).day().month(.wide)).capitalized)")
+                        .font(.system(.headline, design: .rounded))
+                    Text("\(Fmt.time(trip.startDate)) → \(Fmt.time(trip.endDate ?? trip.startDate))\(trip.vehicle.map { " · \($0.name)" } ?? "")")
+                        .font(.footnote).foregroundStyle(Theme.textSecondary)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

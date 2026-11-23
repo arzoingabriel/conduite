@@ -3,43 +3,61 @@ import SwiftData
 
 struct TripRow: View {
     let trip: Trip
+    @Environment(LocalSyncService.self) private var sync
+
+    /// Étiquettes utiles seulement : mode, nuit, GPS dégradé, envoi en attente (deux au maximum).
+    private var tags: [(text: String, color: Color)] {
+        var result: [(text: String, color: Color)] = []
+        if trip.transport == .transit {
+            result.append(("Transport", Theme.textSecondary))
+        } else if !trip.isDriver {
+            result.append(("Passager", Theme.textSecondary))
+        }
+        if trip.isNightTrip { result.append(("Nuit", Theme.accent)) }
+        if trip.hasPoorGPS { result.append(("GPS faible", Theme.warn)) }
+        if sync.isEnabled && !trip.isSynced { result.append(("En attente", Theme.warn)) }
+        return Array(result.prefix(2))
+    }
+
+    private var drivenVehicle: Vehicle? { trip.isDriver && trip.transport == .car ? trip.vehicle : nil }
+
+    private var subtitle: String {
+        var text = "\(Fmt.time(trip.startDate)) · \(Fmt.duration(trip.duration))"
+        if let name = drivenVehicle?.name, !name.isEmpty { text += " · \(name)" }
+        return text
+    }
 
     var body: some View {
-        HStack(spacing: 12) {
-            TripLeadingIcon(trip: trip)
+        HStack(spacing: 14) {
+            VehicleAvatar(vehicle: drivenVehicle, size: 48, fallback: trip.transport == .transit ? "Tram" : (drivenVehicle == nil ? "–" : nil))
+                .opacity(trip.isDriver ? 1 : 0.6)
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(trip.displayName).font(.headline).lineLimit(1)
-                    if trip.transport == .transit {
-                        PillLabel(text: "Transport", color: Theme.textSecondary)
-                    } else if !trip.isDriver {
-                        PillLabel(text: "Passager", color: Theme.textSecondary)
-                    }
-                }
-                Text("\(Fmt.time(trip.startDate)) · \(Fmt.km(trip.distance)) · \(Fmt.duration(trip.duration))")
-                    .font(.subheadline)
+                Text(trip.displayName)
+                    .font(.system(.body, design: .rounded).weight(.semibold))
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
-                HStack(spacing: 10) {
-                    Label("\(Fmt.speed(trip.maxSpeed)) km/h max", systemImage: "bolt.fill")
-                    Label("\(Fmt.speed(trip.averageMovingSpeed)) km/h moy.", systemImage: "gauge.medium")
-                    if trip.stopCount > 0 {
-                        Label("\(trip.stopCount)", systemImage: "octagon.fill")
-                    }
-                    if trip.isNightTrip {
-                        Image(systemName: "moon.fill")
-                    }
-                    if trip.hasPoorGPS {
-                        Label("GPS faible", systemImage: "antenna.radiowaves.left.and.right.slash").foregroundStyle(Theme.warn)
+                    .lineLimit(1)
+                if !tags.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(tags, id: \.text) { PillLabel(text: $0.text, color: $0.color) }
                     }
                 }
-                .font(.caption)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
             }
-            Spacer(minLength: 4)
-            SyncIcon(trip: trip)
+
+            Spacer(minLength: 8)
+
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(Fmt.km(trip.distance))
+                    .font(.system(.body, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                Text("max \(Fmt.speed(trip.maxSpeed)) km/h")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .monospacedDigit()
+            }
         }
         .contentShape(Rectangle())
     }

@@ -37,6 +37,11 @@ final class Vehicle {
     var parkedAt: Date?
     var parkedAccuracy: Double = 0
     var parkedConfidence: Double = 0
+    /// Photo du véhicule (importée ou trouvée par son modèle) et sa miniature pour les listes.
+    @Attribute(.externalStorage) var photoData: Data?
+    var thumbData: Data?
+    /// Source de la photo trouvée automatiquement (ex. « Wikipédia : Renault Clio V »), vide pour une photo personnelle.
+    var photoCredit: String = ""
 
     @Relationship(deleteRule: .nullify, inverse: \Trip.vehicle)
     var trips: [Trip]? = []
