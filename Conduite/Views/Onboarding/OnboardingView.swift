@@ -20,7 +20,7 @@ struct OnboardingView: View {
                     permissionsPage.tag(1)
                     readyPage.tag(2)
                 }
-                .tabViewStyle(.page(indicatorDisplayMode: .always))
+                .tabViewStyle(.page(indexDisplayMode: .always))
 
                 Button(page == 2 ? "Commencer" : "Continuer") {
                     if page < 2 { withAnimation { page += 1 } } else { onFinish() }

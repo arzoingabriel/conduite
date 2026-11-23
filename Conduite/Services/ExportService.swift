@@ -9,7 +9,7 @@ enum ExportService {
     }()
 
     private static func fileName(for trip: Trip, ext: String) -> String {
-        let stamp = trip.startDate.formatted(.iso8601.year().month().day().dateSeparator(.dashed))
+        let stamp = trip.startDate.formatted(.iso8601.year().month().day().dateSeparator(.dash))
         return "Conduite-\(stamp).\(ext)"
     }
 

@@ -57,7 +57,7 @@ struct TripDTO: Codable {
         isAutoDetected = trip.isAutoDetected
         vehicleId = trip.vehicle?.id
         vehicleName = trip.vehicle?.name ?? ""
-        points =trip.sortedPoints.map {
+        points = trip.sortedPoints.map {
             PointDTO(timestamp: $0.timestamp, latitude: $0.latitude, longitude: $0.longitude,
                      speed: $0.speed, altitude: $0.altitude, horizontalAccuracy: $0.horizontalAccuracy)
         }
