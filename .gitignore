@@ -1,0 +1,9 @@
+.DS_Store
+*.xcodeproj
+xcuserdata/
+build/
+DerivedData/
+*.ipa
+Conduite/Info.plist
+server/trips/
+__pycache__/

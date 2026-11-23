@@ -1,0 +1,67 @@
+import Foundation
+import SwiftData
+
+/// Un trajet. Toutes les propriétés ont une valeur par défaut et les relations sont
+/// optionnelles : indispensable pour une éventuelle synchronisation CloudKit.
+@Model
+final class Trip {
+    var id: UUID = UUID()
+    var startDate: Date = Date()
+    var endDate: Date?
+    /// Mètres.
+    var distance: Double = 0
+    /// Secondes (pauses manuelles exclues).
+    var duration: TimeInterval = 0
+    /// Secondes passées à plus de 3 km/h.
+    var movingDuration: TimeInterval = 0
+    /// km/h.
+    var averageSpeed: Double = 0
+    /// km/h.
+    var maxSpeed: Double = 0
+    var safetyScore: Int = 100
+    /// Faux = « je n'étais pas conducteur » : le trajet est exclu des statistiques.
+    var isDriver: Bool = true
+    var name: String = ""
+    var isAutoDetected: Bool = false
+    var isSynced: Bool = false
+    var lastSyncAttempt: Date?
+    /// Véhicule utilisé (l'inverse est déclaré dans `Vehicle`).
+    var vehicle: Vehicle?
+
+    @Relationship(deleteRule: .cascade, inverse: \LocationPoint.trip)
+    var points: [LocationPoint]? = []
+
+    @Relationship(deleteRule: .cascade, inverse: \DrivingEvent.trip)
+    var events: [DrivingEvent]? = []
+
+    init(startDate: Date = Date(), isAutoDetected: Bool = false) {
+        self.startDate = startDate
+        self.isAutoDetected = isAutoDetected
+    }
+}
+
+extension Trip {
+    var sortedPoints: [LocationPoint] {
+        (points ?? []).sorted { $0.timestamp < $1.timestamp }
+    }
+
+    var sortedEvents: [DrivingEvent] {
+        (events ?? []).sorted { $0.timestamp < $1.timestamp }
+    }
+
+    var isFinished: Bool { endDate != nil }
+
+    var eventCount: Int { events?.count ?? 0 }
+
+    var displayName: String {
+        if !name.isEmpty { return name }
+        return "Trajet du " + startDate.formatted(.dateTime.day().month(.wide))
+    }
+
+    /// Vitesse moyenne en km/h, avec ou sans les arrêts.
+    func averageSpeed(excludingStops: Bool) -> Double {
+        let seconds = (excludingStops && movingDuration > 0) ? movingDuration : duration
+        guard seconds > 0 else { return 0 }
+        return distance / seconds * 3.6
+    }
+}
