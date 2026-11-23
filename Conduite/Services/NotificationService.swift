@@ -46,6 +46,27 @@ enum NotificationText {
     static let locationBody = "Autorisez l'accès à votre position pour continuer à suivre vos trajets."
 }
 
+/// Calendrier des bilans : fonctions pures, testables.
+enum NotificationSchedule {
+    /// Prochain dimanche à 18 h : fin de la semaine (la semaine française commence le lundi).
+    static func nextWeeklySummary(after date: Date, calendar: Calendar = .current) -> Date? {
+        calendar.nextDate(after: date, matching: DateComponents(hour: 18, minute: 0, weekday: 1), matchingPolicy: .nextTime)
+    }
+
+    /// Prochain dernier jour de mois à 18 h (ce mois-ci s'il n'est pas encore passé, sinon le suivant).
+    static func nextMonthlySummary(after date: Date, calendar: Calendar = .current) -> Date? {
+        for offset in 0...1 {
+            guard let anchor = calendar.date(byAdding: .month, value: offset, to: date),
+                  let month = calendar.dateInterval(of: .month, for: anchor),
+                  let lastDay = calendar.date(byAdding: .day, value: -1, to: month.end),
+                  let evening = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: lastDay),
+                  evening > date else { continue }
+            return evening
+        }
+        return nil
+    }
+}
+
 /// Les cinq notifications locales de l'app. Rien ne dépend d'un serveur.
 final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationService()
@@ -114,8 +135,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         let now = Date()
 
         // Dimanche 18 h : fin de semaine (la semaine française commence le lundi).
-        if let target = calendar.nextDate(after: now, matching: DateComponents(hour: 18, minute: 0, weekday: 1),
-                                          matchingPolicy: .nextTime),
+        if let target = NotificationSchedule.nextWeeklySummary(after: now, calendar: calendar),
            let week = calendar.dateInterval(of: .weekOfYear, for: target),
            trips.contains(where: { week.contains($0.startDate) }) {
             schedule(id: weeklyId, title: NotificationText.weeklyTitle, body: NotificationText.weeklyBody, at: target)
@@ -124,25 +144,13 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         }
 
         // Dernier jour du mois, 18 h.
-        if let target = endOfMonthEvening(after: now, calendar: calendar),
+        if let target = NotificationSchedule.nextMonthlySummary(after: now, calendar: calendar),
            let month = calendar.dateInterval(of: .month, for: target),
            trips.contains(where: { month.contains($0.startDate) }) {
             schedule(id: monthlyId, title: NotificationText.monthlyTitle, body: NotificationText.monthlyBody, at: target)
         } else {
             center.removePendingNotificationRequests(withIdentifiers: [monthlyId])
         }
-    }
-
-    private func endOfMonthEvening(after date: Date, calendar: Calendar) -> Date? {
-        for offset in 0...1 {
-            guard let anchor = calendar.date(byAdding: .month, value: offset, to: date),
-                  let month = calendar.dateInterval(of: .month, for: anchor),
-                  let lastDay = calendar.date(byAdding: .day, value: -1, to: month.end),
-                  let evening = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: lastDay),
-                  evening > date else { continue }
-            return evening
-        }
-        return nil
     }
 
     private func schedule(id: String, title: String, body: String, at date: Date) {

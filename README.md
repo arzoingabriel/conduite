@@ -1,55 +1,67 @@
 # Conduite
 
-App iPhone (iOS 17+, SwiftUI) qui enregistre automatiquement vos trajets en voiture, détecte freinages / accélérations / virages brusques et excès de vitesse, calcule un score de conduite et envoie les trajets vers un serveur local.
+App iPhone (iOS 17+, SwiftUI) qui enregistre automatiquement vos trajets en voiture, calcule des statistiques factuelles (vitesses, distances, arrêts, carburant), détecte les transports en commun et analyse chaque trajet. **Aucun score, aucune note.**
 
-> **Statut : code complet, jamais compilé.** Il a été écrit sur Windows, sans Xcode. La première compilation dans le cloud (étape 2) peut afficher des erreurs à corriger : c'est normal, envoyez-les et on les règle.
+> **Statut.** Le code compile et ses tests automatiques passent dans le cloud (voir `docs/COMPTE_RENDU.md`). Il n'a **jamais été essayé dans un vrai véhicule** : les seuils de détection (démarrage, fin de trajet, métro, événements) doivent être validés sur vos trajets réels.
+
+## Documentation
+
+- [`docs/COMPTE_RENDU.md`](docs/COMPTE_RENDU.md) : ce qui existait, conservé, modifié, ajouté, supprimé, tests, limites, essais restants.
+- [`docs/RECHERCHE.md`](docs/RECHERCHE.md) : recherche technique (démarrage automatique, Bluetooth/CarPlay, stationnement, limitations de vitesse, métro/train) et sources.
 
 ## Structure
 
 ```
 project.yml                 Description du projet (XcodeGen génère le .xcodeproj)
 Conduite/
-  App/         ConduiteApp, RootView, Persistence (SwiftData), AppIntents (Siri/Raccourcis)
-  Models/      Trip, LocationPoint, DrivingEvent, SavedPlace, Vehicle (+ FuelEntry), Enums
-  Services/    TelemetryManager (GPS + capteurs + détection auto), ActivityMonitor,
-               LocalSyncService, NotificationService, ScoreCalculator, TripNamer, ExportService, HealthChecker
-  ViewModels/  TripDetailViewModel, StatsViewModel
+  App/         ConduiteApp, RootView, Persistence (SwiftData + copie de sécurité avant migration), AppIntents (Siri)
+  Models/      Trip, LocationPoint, DrivingEvent, SavedPlace, Vehicle (+ FuelEntry), TripAnalysis, Enums
+  Services/    TelemetryManager (GPS, capteurs, détection auto), ActivityMonitor, CarConnectionMonitor,
+               TripAnalyzer + AnalysisEngine (arrêts, stationnement, nuit, pertes de signal, métro/train),
+               RoadNetwork + RoadAnalysisService (routes, limitations : OpenStreetMap),
+               PlaceIntelligence (trajets similaires, aller-retour, destinations récurrentes), PlaceClassifier,
+               FuelMath, NotificationService, ExportService + PDFReports, LocalSyncService, HealthChecker
+  ViewModels/  TripDetailViewModel (+ ReplayController), StatsViewModel, VehicleViewModel
   Views/       Home, Live, History, Vehicles, Stats, Settings, Onboarding, Components
   Debug/       SimulationService (mode simulation)
+ConduiteTests/  Tests unitaires et d'intégration (base en mémoire)
 server/serveur_test.py      Petit serveur de réception (Python, aucune dépendance)
-.github/workflows/          Build cloud → Conduite.ipa
+.github/workflows/          Tests + build cloud → Conduite.ipa
+docs/                       Compte rendu et recherche
 ```
 
-## Véhicules, kilométrage et carburant
+## Les trois onglets
 
-La page d'accueil est un tableau de bord du **véhicule actif** (compteur estimé, score, semaine, graphique 7 jours, consommation et coût au km). Le démarrage manuel est un petit bouton « lecture » en haut à droite ; le reste est automatique.
+1. **Conduite** : tableau de bord du véhicule (compteur estimé, semaine, graphique 7 jours, carburant, stationnement de la voiture, activité récente). Un petit bouton « lecture » permet un démarrage manuel ; sinon tout est automatique. Pendant un trajet : vitesse en grand, 4 chiffres, pause/terminer.
+2. **Trajets** : historique par jour, recherche (lieu, véhicule, nom), filtres Tous / Conducteur / Passager et trajets de nuit, balayage pour passer en passager. Chaque ligne : lieux, heure, distance, durée, vitesse max, moyenne en mouvement, arrêts.
+3. **Bilan** : 7 jours / 30 jours / total (distance, temps, trajets, vitesses moyennes globale et en mouvement, maximum), carburant (dépenses saisies et estimées, distinguées), conduite de nuit, types de route, bilan mensuel PDF.
 
-- **Compteur estimé** = dernier compteur saisi + kilomètres des trajets où vous étiez conducteur depuis cette date. Recalez-le à tout moment via *Modifier* sur la fiche du véhicule.
-- **Rattachement** : chaque nouveau trajet est rattaché au véhicule sélectionné sur l'accueil. On peut le changer dans le détail du trajet.
-- **Carburant** : saisissez vos pleins (quantité, prix, compteur). La consommation et le coût au km se calculent entre deux **pleins complets** dont le compteur est renseigné.
-- **Statistiques** : le bilan peut être filtré par véhicule dès qu'il y en a deux.
+Le détail d'un trajet réunit : carte et graphique de vitesse synchronisés (par horodatage), relecture animée 1×/2×/4×, arrêts classés, vitesses par plage, limitations de vitesse, accélérations et freinages, carburant estimé, qualité GPS, stationnement, comparaison avec les trajets similaires, aller-retour. Les analyses secondaires sont repliées.
 
 ## Installer sur votre iPhone (compte Apple gratuit)
 
-**1. Mettre le projet sur GitHub** (compte gratuit) : créez un dépôt privé `conduite`, puis poussez ce dossier.
+1. **Compilation cloud** : sur GitHub (`arzoingabriel/conduite`), onglet *Actions* → *Build IPA* → téléchargez l'artefact `Conduite-ipa`.
+2. **Installation** avec **AltStore** (voir le guide d'installation) : AltServer sur le PC, AltStore sur l'iPhone, puis « Sideload .ipa » en maintenant Maj.
+3. **Renouvellement** : un Apple ID gratuit limite l'app à 7 jours ; AltStore la renouvelle seul si le PC est allumé sur le même Wi-Fi. **Réinstaller par-dessus, ne jamais supprimer l'app** : les données sont conservées.
+4. **Réglages iPhone** : localisation sur **Toujours**, *Mouvement et forme* activé, *Actualisation en arrière-plan* activée. Ne pas fermer l'app depuis le sélecteur d'applications.
 
-**2. Compiler dans le cloud** : sur GitHub, onglet *Actions* → *Build IPA* → *Run workflow*. Au bout de ~10 min, téléchargez l'artefact `Conduite-ipa` (dézippez : `Conduite.ipa`).
+Au premier lancement après une mise à jour, une **copie de sécurité de la base** est faite automatiquement avant toute migration.
 
-**3. Installer depuis le PC Windows** avec **AltStore** (https://altstore.io) :
-- installez iTunes et iCloud pour Windows (versions du site d'Apple, pas du Microsoft Store), puis AltServer ;
-- branchez l'iPhone, installez AltStore dessus via AltServer ;
-- dans AltStore, *My Apps* → `+` → choisissez `Conduite.ipa`.
+## Sauvegarde
 
-**4. Renouvellement** : un Apple ID gratuit limite l'app à 7 jours. AltServer la renouvelle tout seul si le PC est allumé sur le même Wi-Fi. Mettre AltServer en démarrage automatique de Windows. **Toujours réinstaller par-dessus : ne jamais supprimer l'app**, sinon les trajets sont perdus.
+- **iCloud / CloudKit : impossible avec un compte Apple gratuit** (il exige un compte développeur payant). Le code est prêt : avec un compte payant, ajouter `ICLOUD` aux conditions de compilation et les capacités iCloud (voir plus bas).
+- **En attendant** : *Réglages → Données → Exporter → Sauvegarde complète (JSON)*, à enregistrer dans l'app Fichiers (iCloud Drive). *Restaurer une sauvegarde* la réimporte sur le même iPhone ou un autre, par fusion : rien n'est supprimé ni écrasé.
+- Les trajets peuvent aussi être envoyés vers un serveur local (voir plus bas).
 
-**5. Réglages iPhone** : localisation sur **Toujours**, *Mouvement et forme* activé, *Actualisation en arrière-plan* activée. Ne pas fermer l'app depuis le sélecteur d'applications.
+### Passer en CloudKit (compte payant, 99 €/an)
 
-## Passer au compte payant (99 €/an)
-
-Apps valables 1 an, et sauvegarde iCloud possible :
 1. Dans `project.yml`, ajouter `ICLOUD` aux `SWIFT_ACTIVE_COMPILATION_CONDITIONS`.
-2. Créer `Conduite/Conduite.entitlements` avec le conteneur iCloud (CloudKit) et l'ajouter à la cible.
-3. Compiler et signer avec Xcode (Mac) ou un service de build avec votre certificat.
+2. Créer `Conduite/Conduite.entitlements` avec le conteneur iCloud (CloudKit) et les modes d'arrière-plan, l'ajouter à la cible.
+3. Compiler et signer avec un certificat développeur. Les modèles respectent déjà les règles CloudKit (valeurs par défaut partout, relations optionnelles, pas de `unique`). La résolution des conflits est celle de SwiftData/CloudKit (dernier écrit gagne).
+
+## Exports
+
+*Réglages → Données → Exporter* : sauvegarde JSON complète, historique CSV, statistiques CSV, bilan du mois PDF. Dans un trajet : rapport PDF, CSV, GPX, JSON. Les unités, les dates (ISO 8601) et les indicateurs de fiabilité (précision GPS, valeurs estimées) sont inclus.
 
 ## Serveur local de test
 
@@ -57,15 +69,16 @@ Apps valables 1 an, et sauvegarde iCloud possible :
 python server\serveur_test.py            # port 8080
 python server\serveur_test.py 9000 macle # port 9000 + clé d'accès
 ```
-Dans l'app : *Bilan → Réglages → Serveur local* → `http://<IP du PC>:8080`. Les trajets arrivent dans `server/trips/`. Contrat : `POST /api/trips` (JSON, en-tête `X-Api-Key` facultatif), `GET /health`.
+Dans l'app : *Bilan → Réglages → Serveur local* → `http://<IP du PC>:8080`. Contrat : `POST /api/trips` (JSON, en-tête `X-Api-Key` facultatif), `GET /health`.
 
 ## Mode simulation
 
-*Bilan → Réglages → Mode simulation* : génère un trajet complet avec événements (ou lance une conduite simulée en direct) sans bouger. Pour retirer ces outils : supprimer `SIMULATION` dans `project.yml`.
+*Bilan → Réglages → Mode simulation* : véhicule de démonstration, trajet complet, trajet de tram (doit être détecté comme transport en commun), conduite simulée en direct. Pour retirer ces outils : supprimer `SIMULATION` dans `project.yml`.
+
+## Notifications (exactement cinq)
+
+Fin de trajet · bilan hebdomadaire · bilan mensuel · nouvelle vitesse maximale · localisation désactivée. Textes exacts, aucune autre notification dans le code. Voir `docs/COMPTE_RENDU.md`.
 
 ## Limites à connaître
 
-- **Démarrage automatique** : iOS réveille l'app quand vous sortez d'un cercle de 150 m autour de la voiture garée. Les premières dizaines de mètres peuvent manquer.
-- **Train / bus** : iOS ne distingue pas ces trajets d'une voiture. Utilisez « Je n'étais pas conducteur ».
-- **Détection d'événements** : repose sur la boussole du téléphone pour orienter les axes ; elle est moins fiable si le téléphone est dans une poche ou bougé. Un repli GPS détecte les freinages très forts.
-- **Non fait** : widget et Live Activity (extensions séparées, à revoir avec un compte payant), détection de choc, Apple Watch.
+Voir `docs/COMPTE_RENDU.md` (limites techniques et essais restants) et `docs/RECHERCHE.md`.
