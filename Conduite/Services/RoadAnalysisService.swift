@@ -5,7 +5,8 @@ import SwiftData
 /// Les positions du trajet sont envoyées à ce service tiers : fonction désactivable dans les réglages.
 @MainActor
 enum RoadAnalysisService {
-    static let maxAttempts = 3
+    /// Les serveurs publics tombent souvent en panne : on réessaie à l'ouverture de l'app et du trajet.
+    static let maxAttempts = 8
 
     static func analyze(_ trip: Trip, context: ModelContext) async {
         guard AppSettings.roadAnalysis, trip.isFinished, trip.transport == .car,
@@ -35,7 +36,10 @@ enum RoadAnalysisService {
             // Hors connexion : ce n'est pas un échec du serveur, on ne consomme pas de tentative.
             trip.roadAnalysisAttempts -= 1
         } catch {
-            // Serveur occupé ou réponse invalide : nouvel essai plus tard, dans la limite des tentatives.
+            // Serveurs occupés ou réponse invalide : nouvel essai plus tard, dans la limite des tentatives.
+            var analysis = trip.analysis
+            analysis.limitsNote = "Les serveurs d'OpenStreetMap ne répondent pas pour le moment (essai du \(Date().formatted(date: .abbreviated, time: .shortened))). Nouvel essai automatique."
+            trip.analysis = analysis
         }
         try? context.save()
     }
@@ -44,8 +48,9 @@ enum RoadAnalysisService {
     static func retryPending(context: ModelContext) async {
         guard AppSettings.roadAnalysis else { return }
         let since = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
+        let attemptsLimit = maxAttempts
         let descriptor = FetchDescriptor<Trip>(
-            predicate: #Predicate { $0.endDate != nil && $0.startDate > since && $0.roadAnalysisAttempts < 3 },
+            predicate: #Predicate { $0.endDate != nil && $0.startDate > since && $0.roadAnalysisAttempts < attemptsLimit },
             sortBy: [SortDescriptor(\.startDate, order: .reverse)])
         for trip in ((try? context.fetch(descriptor)) ?? []).prefix(5) where !trip.analysis.limitsChecked {
             await analyze(trip, context: context)

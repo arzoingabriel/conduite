@@ -207,10 +207,19 @@ enum OverpassError: Error { case busy, badResponse, empty }
 actor OverpassClient {
     static let shared = OverpassClient()
     private var lastRequest = Date.distantPast
-    private let endpoint = URL(string: "https://overpass-api.de/api/interpreter")!
+
+    /// Serveurs publics essayés à tour de rôle : le principal est souvent surchargé (erreurs 502/504).
+    /// Chaque serveur est interrogé au plus une fois par tentative.
+    static let endpoints: [URL] = [
+        "https://overpass-api.de/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter"
+    ].compactMap { URL(string: $0) }
 
     /// Points de la trace espacés d'environ `spacing` mètres, limités en nombre.
-    static func routePoints(_ samples: [TrackSample], spacing: Double = 150, maxPoints: Int = 600) -> [GeoPoint] {
+    /// Une requête légère est indispensable : les serveurs publics sont lents et limitent la charge.
+    static func routePoints(_ samples: [TrackSample], spacing: Double = 250, maxPoints: Int = 300) -> [GeoPoint] {
         var result: [GeoPoint] = []
         var last: GeoPoint?
         for s in samples where s.speedKmh >= 3 {
@@ -235,7 +244,7 @@ actor OverpassClient {
             parts.append("way(around:25,\(coords))\(filter);")
             index += 55     // léger recouvrement entre morceaux
         }
-        return "[out:json][timeout:40];(\(parts.joined()));out tags geom;"
+        return "[out:json][timeout:60];(\(parts.joined()));out tags geom;"
     }
 
     static func parse(_ data: Data) throws -> [RoadWay] {
@@ -268,23 +277,42 @@ actor OverpassClient {
         let points = Self.routePoints(samples)
         guard points.count >= 2 else { throw OverpassError.empty }
 
-        let wait = 2 - Date().timeIntervalSince(lastRequest)
-        if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
-        lastRequest = Date()
-
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 60
-        request.setValue("Conduite/1.0 (application personnelle)", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&+=;")
-        request.httpBody = ("data=" + (Self.query(for: points).addingPercentEncoding(withAllowedCharacters: allowed) ?? "")).data(using: .utf8)
+        let body = ("data=" + (Self.query(for: points).addingPercentEncoding(withAllowedCharacters: allowed) ?? ""))
+            .data(using: .utf8)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw OverpassError.badResponse }
-        if http.statusCode == 429 || http.statusCode == 504 { throw OverpassError.busy }
-        guard (200..<300).contains(http.statusCode) else { throw OverpassError.badResponse }
-        return try Self.parse(data)
+        var lastError: Error = OverpassError.busy
+        for endpoint in Self.endpoints {
+            // Un serveur à la fois, espacé du précédent : on reste poli avec ces services gratuits.
+            let wait = 2 - Date().timeIntervalSince(lastRequest)
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            lastRequest = Date()
+
+            var request = URLRequest(url: endpoint)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 75
+            request.setValue("Conduite/1.0 (application personnelle)", forHTTPHeaderField: "User-Agent")
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                    lastError = OverpassError.busy          // 429, 502, 504… : serveur surchargé, on essaie le suivant
+                    continue
+                }
+                let ways = try Self.parse(data)
+                // Aucune route en réponse alors que le trajet est en zone habitée : serveur dégradé, on essaie le suivant.
+                if ways.isEmpty { lastError = OverpassError.empty; continue }
+                return ways
+            } catch let error as URLError where [.notConnectedToInternet, .networkConnectionLost].contains(error.code) {
+                throw error                                  // hors ligne : inutile d'essayer les autres serveurs
+            } catch {
+                lastError = error
+                continue
+            }
+        }
+        throw lastError
     }
 }

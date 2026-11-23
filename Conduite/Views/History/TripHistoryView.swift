@@ -130,6 +130,10 @@ struct TripHistoryView: View {
             .navigationDestination(for: Trip.self) { TripDetailView(trip: $0) }
             .searchable(text: $search, prompt: "Lieu, véhicule, nom")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Réglages")
+                }
                 ToolbarItem(placement: .principal) {
                     Picker("Filtre", selection: $filter) {
                         ForEach(DriverFilter.allCases) { Text($0.label).tag($0) }

@@ -49,6 +49,10 @@ struct StatsAndSettingsView: View {
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Bilan")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Réglages")
+                }
                 if vehicles.count > 1 {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {

@@ -25,6 +25,8 @@ struct TripDetailView: View {
     @State private var exportError: String?
     @State private var similar: [RouteSummary] = []
     @State private var partner: Trip?
+    @State private var analyzingRoads = false
+    @State private var showFullMap = false
 
     init(trip: Trip) {
         self.trip = trip
@@ -42,22 +44,28 @@ struct TripDetailView: View {
     private var mergeCandidate: Trip? { TripActions.mergeCandidate(after: trip, in: allTrips) }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: 16) {
                 header
-                mapCard
-                if model.samples.count > 1 { speedCard }
-                statsGrid
+                jumpBar(proxy)
+                mapCard.id("map")
+                if model.samples.count > 1 { speedCard.id("speed") }
+                statsGrid.id("stats")
                 if !trip.habitNote.isEmpty { habitNote }
                 driverCard
                 placesCard
                 if let partner { roundTripCard(partner) }
                 if !similar.isEmpty { comparisonSection }
-                analysisSections
-                actionsCard
+                VStack(spacing: 16) { analysisSections }.id("analysis")
+                actionsCard.id("actions")
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
+        }
+        }
+        .fullScreenCover(isPresented: $showFullMap) {
+            FullScreenMapView(model: model, selectedTime: $selectedTime, onSelect: select)
         }
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle(trip.displayName)
@@ -90,6 +98,7 @@ struct TripDetailView: View {
             Button("OK", role: .cancel) {}
         } message: { Text(exportError ?? "") }
         .onAppear(perform: loadComparisons)
+        .task { await analyzeRoadsIfNeeded() }
         .onDisappear { replay.pause() }
         .onChange(of: chartSelection) { _, newValue in if let newValue { select(newValue) } }
         .onChange(of: replay.time) { _, newValue in selectedTime = newValue }
@@ -100,6 +109,41 @@ struct TripDetailView: View {
     private func select(_ date: Date) {
         selectedTime = date
         replay.seek(to: date)
+    }
+
+    /// Raccourcis pour sauter directement à une partie de cette longue page.
+    private func jumpBar(_ proxy: ScrollViewProxy) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                jumpChip("Carte", "map.fill", proxy, "map")
+                if model.samples.count > 1 { jumpChip("Vitesse", "speedometer", proxy, "speed") }
+                jumpChip("Chiffres", "number", proxy, "stats")
+                jumpChip("Analyses", "chart.bar.doc.horizontal", proxy, "analysis")
+                jumpChip("Actions", "ellipsis.circle", proxy, "actions")
+            }
+        }
+    }
+
+    private func jumpChip(_ title: String, _ icon: String, _ proxy: ScrollViewProxy, _ id: String) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(id, anchor: .top) }
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.footnote.weight(.medium))
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Theme.card, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// À l'ouverture, une analyse routière en attente est relancée automatiquement (les serveurs publics sont instables).
+    private func analyzeRoadsIfNeeded() async {
+        guard AppSettings.roadAnalysis, trip.isFinished, trip.transport == .car,
+              !trip.analysis.limitsChecked, trip.roadAnalysisAttempts < RoadAnalysisService.maxAttempts else { return }
+        analyzingRoads = true
+        await RoadAnalysisService.analyze(trip, context: context)
+        model.rebuild()
+        analyzingRoads = false
     }
 
     private func loadComparisons() {
@@ -132,63 +176,18 @@ struct TripDetailView: View {
 
     private var mapCard: some View {
         VStack(spacing: 0) {
-            MapReader { proxy in
-                Map(position: $camera) {
-                    ForEach(model.segments) { segment in
-                        MapPolyline(coordinates: segment.coordinates)
-                            .stroke(segment.band.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            TripMapView(model: model, selectedTime: selectedTime, onSelect: select, camera: $camera)
+                .overlay(alignment: .topTrailing) {
+                    Button { showFullMap = true } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .padding(10)
+                            .background(.regularMaterial, in: Circle())
                     }
-                    ForEach(model.gapSegments) { gap in
-                        MapPolyline(coordinates: [gap.from, gap.to])
-                            .stroke(Theme.textSecondary, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [6, 6]))
-                    }
-                    if let start = model.startCoordinate {
-                        Marker("Départ", systemImage: "flag.fill", coordinate: start).tint(Theme.good)
-                    }
-                    if let end = model.endCoordinate {
-                        Marker("Arrivée", systemImage: "flag.checkered", coordinate: end).tint(Theme.accent)
-                    }
-                    if let parking = model.parkingCoordinate {
-                        Marker("Stationnement", systemImage: "parkingsign", coordinate: parking).tint(Theme.accent)
-                    }
-                    ForEach(model.stopMarks) { stop in
-                        Annotation("", coordinate: stop.coordinate) {
-                            Image(systemName: "octagon.fill").font(.caption2).foregroundStyle(Theme.textSecondary)
-                                .padding(3).background(.white.opacity(0.85), in: Circle())
-                        }
-                    }
-                    ForEach(model.speedingMarks) { mark in
-                        Annotation("", coordinate: mark.coordinate) {
-                            Image(systemName: "speedometer").font(.caption2.weight(.bold)).foregroundStyle(.white)
-                                .padding(5).background(Theme.bad, in: Circle())
-                        }
-                    }
-                    ForEach(model.eventMarks) { mark in
-                        Annotation(mark.event.type.shortLabel, coordinate: mark.coordinate) {
-                            Button { select(mark.event.timestamp) } label: {
-                                Image(systemName: mark.event.type.icon)
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(.white)
-                                    .padding(7)
-                                    .background(mark.event.severity == .high ? Theme.bad : Theme.warn, in: Circle())
-                                    .overlay(Circle().stroke(.white, lineWidth: 2))
-                            }
-                        }
-                    }
-                    if let time = selectedTime, let point = model.point(at: time) {
-                        Annotation("", coordinate: point.coordinate) {
-                            Circle().fill(Theme.accent).frame(width: 18, height: 18)
-                                .overlay(Circle().stroke(.white, style: StrokeStyle(lineWidth: 3, dash: point.isEstimated ? [3, 3] : [])))
-                        }
-                    }
+                    .padding(10)
+                    .accessibilityLabel("Carte en plein écran")
                 }
-                .mapStyle(.standard(elevation: .flat))
-                .onTapGesture { location in
-                    if let coordinate = proxy.convert(location, from: .local), let time = model.nearestTime(to: coordinate) {
-                        select(time)
-                    }
-                }
-            }
             .frame(height: 320)
 
             selectionReadout
@@ -557,13 +556,29 @@ struct TripDetailView: View {
             if !AppSettings.roadAnalysis {
                 Text("Analyse désactivée dans les réglages.").font(.footnote).foregroundStyle(Theme.textSecondary)
             } else if !model.analysis.limitsChecked {
-                Text("Analyse en attente : une connexion est nécessaire pour consulter les limitations (OpenStreetMap).")
-                    .font(.footnote).foregroundStyle(Theme.textSecondary)
-                Button("Réessayer maintenant") {
-                    trip.roadAnalysisAttempts = 0
-                    Task { await RoadAnalysisService.analyze(trip, context: context); model.rebuild() }
+                if analyzingRoads {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Consultation d'OpenStreetMap en cours… (peut prendre jusqu'à une minute)")
+                            .font(.footnote).foregroundStyle(Theme.textSecondary)
+                    }
+                } else {
+                    Text("Analyse en attente. Elle demande une connexion et dépend de serveurs publics parfois indisponibles ; elle est relancée automatiquement.")
+                        .font(.footnote).foregroundStyle(Theme.textSecondary)
+                    if let note = model.analysis.limitsNote {
+                        Text(note).font(.caption).foregroundStyle(Theme.warn)
+                    }
+                    Button("Réessayer maintenant") {
+                        trip.roadAnalysisAttempts = 0
+                        Task {
+                            analyzingRoads = true
+                            await RoadAnalysisService.analyze(trip, context: context)
+                            model.rebuild()
+                            analyzingRoads = false
+                        }
+                    }
+                    .font(.footnote.weight(.semibold))
                 }
-                .font(.footnote.weight(.semibold))
             } else {
                 if model.analysis.speeding.isEmpty {
                     Text("Aucun dépassement détecté sur les routes dont la limitation est connue.")
