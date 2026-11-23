@@ -8,6 +8,16 @@ struct TrackSample {
     let longitude: Double
     /// km/h (vitesse lissée, comme enregistrée).
     let speedKmh: Double
+    /// Précision horizontale en mètres.
+    let accuracy: Double
+
+    init(time: Date, latitude: Double, longitude: Double, speedKmh: Double, accuracy: Double = 5) {
+        self.time = time
+        self.latitude = latitude
+        self.longitude = longitude
+        self.speedKmh = speedKmh
+        self.accuracy = accuracy
+    }
 }
 
 struct StopInfo: Identifiable {
@@ -196,7 +206,8 @@ extension TripAnalyzer {
     static func samples(from trip: Trip, until end: Date? = nil) -> [TrackSample] {
         trip.sortedPoints
             .filter { end == nil || $0.timestamp <= end! }
-            .map { TrackSample(time: $0.timestamp, latitude: $0.latitude, longitude: $0.longitude, speedKmh: $0.speed) }
+            .map { TrackSample(time: $0.timestamp, latitude: $0.latitude, longitude: $0.longitude,
+                               speedKmh: $0.speed, accuracy: $0.horizontalAccuracy) }
     }
 
     /// Calcule arrêts, vitesse tenue et mode de déplacement. Ne touche pas au choix manuel de l'utilisateur.

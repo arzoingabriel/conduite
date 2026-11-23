@@ -29,6 +29,19 @@ final class Trip {
     var stopCount: Int = 0
     /// Secondes passées à la vitesse maximale (à 2 km/h près).
     var maxSpeedHoldSeconds: Double = 0
+    /// Analyse détaillée (arrêts, routes, limitations…) au format JSON : voir `TripAnalysis`.
+    var analysisJSON: String = ""
+    /// Mètres de la distance totale reconstitués (perte de signal GPS) : une estimation.
+    var estimatedMeters: Double = 0
+    /// Lieux de départ et d'arrivée (lieux personnalisés), classement automatique corrigeable.
+    var startPlaceID: UUID?
+    var endPlaceID: UUID?
+    var startPlaceName: String = ""
+    var endPlaceName: String = ""
+    var isPlaceUserSet: Bool = false
+    /// Mètres et secondes de conduite entre le coucher et le lever du soleil.
+    var nightMeters: Double = 0
+    var nightSeconds: Double = 0
     var name: String = ""
     var isAutoDetected: Bool = false
     var isSynced: Bool = false
