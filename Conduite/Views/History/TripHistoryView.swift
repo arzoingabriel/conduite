@@ -21,22 +21,14 @@ struct TripRow: View {
 
     private var drivenVehicle: Vehicle? { trip.isDriver && trip.transport == .car ? trip.vehicle : nil }
 
-    private var subtitle: String {
-        var text = "\(Fmt.time(trip.startDate)) · \(Fmt.duration(trip.duration))"
-        if let name = drivenVehicle?.name, !name.isEmpty { text += " · \(name)" }
-        return text
-    }
-
     var body: some View {
-        HStack(spacing: 14) {
-            VehicleAvatar(vehicle: drivenVehicle, size: 48, fallback: trip.transport == .transit ? "Tram" : (drivenVehicle == nil ? "–" : nil))
+        HStack(alignment: .top, spacing: 14) {
+            VehicleAvatar(vehicle: drivenVehicle, size: 46, fallback: trip.transport == .transit ? "Tram" : (drivenVehicle == nil ? "–" : nil))
                 .opacity(trip.isDriver ? 1 : 0.6)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(trip.displayName)
-                    .font(.system(.body, design: .rounded).weight(.semibold))
-                    .lineLimit(1)
-                Text(subtitle)
+            VStack(alignment: .leading, spacing: 5) {
+                routeTitle
+                Text("\(Fmt.time(trip.startDate)) → \(Fmt.time(trip.endDate ?? trip.startDate)) · \(Fmt.duration(trip.duration))")
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
@@ -46,20 +38,53 @@ struct TripRow: View {
                     }
                 }
             }
+            .layoutPriority(1)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
             VStack(alignment: .trailing, spacing: 3) {
                 Text(Fmt.km(trip.distance))
                     .font(.system(.body, design: .rounded).weight(.semibold))
                     .monospacedDigit()
+                    .lineLimit(1)
                 Text("max \(Fmt.speed(trip.maxSpeed)) km/h")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
                     .monospacedDigit()
+                    .lineLimit(1)
             }
+            .fixedSize(horizontal: true, vertical: false)
         }
         .contentShape(Rectangle())
+    }
+
+    /// Départ et arrivée sur deux lignes lisibles (jamais tronqués au milieu d'un nom) ; un nom simple sinon.
+    @ViewBuilder
+    private var routeTitle: some View {
+        if let route = trip.routeNames {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(route.from)
+                    .font(.system(.body, design: .rounded).weight(.semibold))
+                    .lineLimit(2)
+                Text("→ \(route.to)")
+                    .font(.system(.subheadline, design: .rounded))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(2)
+            }
+        } else {
+            Text(trip.displayName)
+                .font(.system(.body, design: .rounded).weight(.semibold))
+                .lineLimit(2)
+        }
+    }
+}
+
+extension Trip {
+    /// Départ et arrivée extraits du nom automatique « A → B » (lieux personnalisés ou villes).
+    var routeNames: (from: String, to: String)? {
+        let parts = name.components(separatedBy: " → ")
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+        return (parts[0], parts[1])
     }
 }
 

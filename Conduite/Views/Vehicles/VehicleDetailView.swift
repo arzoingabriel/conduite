@@ -49,12 +49,7 @@ struct VehicleDetailView: View {
     private var header: some View {
         VStack(spacing: 0) {
             if let photo = VehicleImageCache.photo(for: vehicle) {
-                Image(uiImage: photo)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(height: 210)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
+                PhotoBanner(image: photo, height: 210)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Eyebrow("Compteur estimé")

@@ -93,9 +93,30 @@ struct VehicleAvatar: View {
                     .foregroundStyle(Theme.textSecondary)
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+        // Vignette rectangulaire : une voiture est plus large que haute, elle reste entière et lisible.
+        .frame(width: size * 1.55, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
         .accessibilityHidden(true)
+    }
+}
+
+/// Bandeau photo pleine largeur. La taille de l'image ne influence jamais la mise en page : elle est dessinée
+/// dans un cadre dont la largeur est celle de l'écran (sans cela, une photo large élargissait toute la page).
+struct PhotoBanner: View {
+    let image: UIImage
+    var height: CGFloat = 176
+
+    var body: some View {
+        Theme.cardStrong
+            .frame(height: height)
+            .frame(maxWidth: .infinity)
+            .overlay {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            }
+            .clipped()
+            .accessibilityHidden(true)
     }
 }
 

@@ -207,6 +207,45 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().add(request)
     }
 
+    // MARK: Test des notifications (action explicite depuis les réglages)
+
+    /// Les cinq notifications avec des valeurs d'exemple : mêmes textes et même mise en forme que les vraies.
+    static func testSet() -> [(id: String, title: String, body: String)] {
+        [
+            ("test.trip", NotificationText.tripFinishedTitle,
+             NotificationText.tripFinishedBody(duration: 32 * 60, distanceMeters: 24_600, maxSpeedKmh: 112)),
+            ("test.weekly", NotificationText.weeklyTitle, NotificationText.weeklyBody),
+            ("test.monthly", NotificationText.monthlyTitle, NotificationText.monthlyBody),
+            ("test.record", NotificationText.recordTitle, NotificationText.recordBody(speedKmh: 156, seconds: 8)),
+            ("test.location", NotificationText.locationTitle, NotificationText.locationBody)
+        ]
+    }
+
+    /// Programme les cinq notifications : la première arrive après `delay` secondes, les autres s'espacent de 4 s
+    /// pour qu'on puisse les voir une par une. Renvoie faux si l'autorisation des notifications est refusée.
+    func scheduleTest(delay: TimeInterval = 30) async -> Bool {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        if settings.authorizationStatus == .notDetermined {
+            guard await requestAuthorization() else { return false }
+        } else if settings.authorizationStatus == .denied {
+            return false
+        }
+
+        let center = UNUserNotificationCenter.current()
+        let items = Self.testSet()
+        center.removePendingNotificationRequests(withIdentifiers: items.map(\.id))
+        for (index, item) in items.enumerated() {
+            let content = UNMutableNotificationContent()
+            content.title = item.title
+            content.body = item.body
+            content.sound = .default
+            if item.id == "test.trip" { content.categoryIdentifier = categoryId }
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay + Double(index) * 4, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: item.id, content: content, trigger: trigger))
+        }
+        return true
+    }
+
     // MARK: UNUserNotificationCenterDelegate
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,

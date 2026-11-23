@@ -193,12 +193,7 @@ struct HomeDashboardView: View {
     private func heroCard(_ model: VehicleViewModel) -> some View {
         VStack(spacing: 0) {
             if let photo = VehicleImageCache.photo(for: model.vehicle) {
-                Image(uiImage: photo)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(height: 176)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
+                PhotoBanner(image: photo, height: 176)
             }
 
             VStack(alignment: .leading, spacing: 18) {

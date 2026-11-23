@@ -147,11 +147,7 @@ struct VehicleEditView: View {
     @ViewBuilder
     private var photoPreview: some View {
         if let photoData, let image = UIImage(data: photoData) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .frame(height: 170)
-                .frame(maxWidth: .infinity)
+            PhotoBanner(image: image, height: 170)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         } else {
             RoundedRectangle(cornerRadius: 16, style: .continuous)

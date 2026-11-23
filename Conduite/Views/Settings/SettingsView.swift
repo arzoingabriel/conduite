@@ -75,6 +75,7 @@ struct SettingsView: View {
     @State private var exportItem: ShareItem?
     @State private var dataMessage: String?
     @State private var showImporter = false
+    @State private var notificationTestMessage: String?
 
     var body: some View {
         Form {
@@ -160,7 +161,20 @@ struct SettingsView: View {
             Picker("Fin du trajet après un arrêt de", selection: $stopDelay) {
                 ForEach([3, 5, 10, 20], id: \.self) { Text("\($0) min").tag($0) }
             }
-            Toggle("Notification en fin de trajet", isOn: $notifyTripEnd)
+            Toggle("Notifications de l'app", isOn: $notifyTripEnd)
+            Button {
+                Task {
+                    let ok = await NotificationService.shared.scheduleTest(delay: 30)
+                    notificationTestMessage = ok
+                        ? "Les 5 notifications arrivent dans 30 secondes, une toutes les 4 secondes. Verrouillez l'iPhone ou quittez l'app pour les voir comme en vrai."
+                        : "Les notifications sont refusées pour Conduite. Autorisez-les dans les réglages d'iOS, puis réessayez."
+                }
+            } label: {
+                Text("Tester les notifications")
+            }
+            if let notificationTestMessage {
+                Text(notificationTestMessage).font(.footnote).foregroundStyle(Theme.textSecondary)
+            }
             LabeledContent("Localisation") {
                 Text(authorizationText).foregroundStyle(authorizationColor)
             }
