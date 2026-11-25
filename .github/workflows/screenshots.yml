@@ -1,6 +1,6 @@
 name: Captures d'écran
 
-# Compile l'app pour le simulateur, la lance avec des données fictives et photographie chaque onglet.
+# Compile l'app pour le simulateur, la lance avec des données fictives et photographie chaque écran.
 # Permet de voir l'interface sans iPhone ni Mac : télécharger l'artefact « captures ».
 on:
   workflow_dispatch:
@@ -33,11 +33,16 @@ jobs:
           xcrun simctl privacy "$UDID" grant location-always com.gabriel.conduite || true
           xcrun simctl privacy "$UDID" grant motion com.gabriel.conduite || true
           mkdir -p captures
-          for TAB in 0 1 2 3; do
+          LANGARGS="-AppleLanguages (fr) -AppleLocale fr_FR -demoData YES -didOnboard YES"
+          shoot() {
             xcrun simctl terminate "$UDID" com.gabriel.conduite || true
-            xcrun simctl launch "$UDID" com.gabriel.conduite -demoData YES -didOnboard YES -startTab $TAB
-            sleep 10
-            xcrun simctl io "$UDID" screenshot "captures/onglet-$TAB.png"
+            xcrun simctl launch "$UDID" com.gabriel.conduite $LANGARGS "${@:2}"
+            sleep 7
+            xcrun simctl io "$UDID" screenshot "captures/$1.png"
+          }
+          for TAB in 0 1 2 3; do shoot "onglet-$TAB" -startTab $TAB; done
+          for G in trip vehicle vehicleEdit vehicleNew fuel place onboarding vehicles places car driving detection appearance privacy server data about; do
+            shoot "ecran-$G" -gallery $G
           done
       - uses: actions/upload-artifact@v4
         with:

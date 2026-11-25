@@ -9,7 +9,9 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if didOnboard {
+            if let gallery = UserDefaults.standard.string(forKey: "gallery") {
+                DemoGallery(name: gallery)
+            } else if didOnboard {
                 MainTabView()
             } else {
                 OnboardingView { didOnboard = true }
