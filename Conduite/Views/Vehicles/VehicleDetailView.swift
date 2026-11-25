@@ -89,6 +89,80 @@ struct VehicleDetailView: View {
         }
     }
 
+    private var fuelSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Carburant").font(.headline)
+                Spacer()
+                Button { showAddFuel = true } label: {
+                    Text("Ajouter un plein").font(.subheadline.weight(.medium))
+                }
+            }
+
+            if let result = model.fuelResult {
+                HStack(alignment: .top, spacing: 0) {
+                    figure("Consommation", "\(Fmt.number(result.consumption, 1)) \(vehicle.fuelType.consumptionUnit)")
+                    figure("Coût au km", "\(Fmt.number(result.costPerKm, 2)) €")
+                }
+                Text(result.reliability == .measured ? "Valeurs mesurées entre pleins complets." : "Valeurs estimées : renseignez le compteur à chaque plein.")
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
+            }
+
+            if model.consumptionSeries.count >= 2 {
+                Text("Évolution de la consommation").font(.subheadline.weight(.semibold))
+                Chart(model.consumptionSeries, id: \.date) { point in
+                    LineMark(x: .value("Date", point.date), y: .value("L/100 km", point.per100))
+                        .foregroundStyle(Theme.accent).interpolationMethod(.monotone)
+                    PointMark(x: .value("Date", point.date), y: .value("L/100 km", point.per100))
+                        .foregroundStyle(Theme.accent)
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .frame(height: 120)
+            }
+
+            if model.monthlySpend.count >= 1 {
+                Text("Dépenses de carburant par mois").font(.subheadline.weight(.semibold))
+                Chart(model.monthlySpend, id: \.month) { bucket in
+                    BarMark(x: .value("Mois", bucket.month, unit: .month), y: .value("€", bucket.euros))
+                        .foregroundStyle(Theme.accent).cornerRadius(5)
+                }
+                .frame(height: 110)
+            }
+
+            let entries = model.sortedFuelEntries
+            if entries.isEmpty {
+                Text("Aucun plein enregistré.").font(.footnote).foregroundStyle(Theme.textSecondary)
+            } else {
+                ForEach(entries) { entry in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.date.formatted(date: .abbreviated, time: .omitted))
+                                .font(.subheadline.weight(.medium))
+                            Text(entry.odometerKm > 0 ? "\(Fmt.number(entry.odometerKm)) km" + (entry.isFullTank ? "" : " · partiel") : "Compteur non renseigné")
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("\(Fmt.number(entry.quantity, 1)) \(vehicle.fuelType.quantityUnit)")
+                                .font(.subheadline.weight(.medium)).monospacedDigit()
+                            Text("\(Fmt.number(entry.totalCost, 2)) €").font(.caption).foregroundStyle(Theme.textSecondary)
+                        }
+                        Button(role: .destructive) {
+                            context.delete(entry)
+                            try? context.save()
+                        } label: {
+                            Image(systemName: "trash").font(.footnote)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Supprimer ce plein")
+                    }
+                    if entry.id != entries.last?.id { Divider() }
+                }
+            }
+        }
+        .card()
+    }
+
     private func figure(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1).minimumScaleFactor(0.8)
