@@ -50,7 +50,7 @@ struct TransitAssessment {
 enum TripAnalyzer {
     static let stopSpeedKmh = 3.0
     static let minStopDuration: TimeInterval = 10
-    static let transitThreshold = 0.75
+    static let transitThreshold = 0.65
 
     // MARK: - Arrêts
 
