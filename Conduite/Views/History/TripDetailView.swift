@@ -159,9 +159,6 @@ struct TripDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
-                if trip.isDriver && trip.transport == .car {
-                    VehicleAvatar(vehicle: trip.vehicle, size: 44)
-                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(Fmt.sentenceDate(trip.startDate))
                         .font(.system(.headline))
@@ -225,8 +222,7 @@ struct TripDetailView: View {
                 legendItem(.low, "Modérée")
                 legendItem(.mid, "Rapide")
                 legendItem(.high, "Excessive")
-                Spacer()
-                Text("Touchez le tracé").font(.caption).foregroundStyle(Theme.textSecondary)
+                Spacer(minLength: 0)
             }
         }
     }
@@ -234,7 +230,7 @@ struct TripDetailView: View {
     private func legendItem(_ band: SpeedBand, _ text: String) -> some View {
         HStack(spacing: 5) {
             Capsule().fill(band.color).frame(width: 16, height: 5)
-            Text(text).font(.caption).foregroundStyle(Theme.textSecondary)
+            Text(text).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1).fixedSize()
         }
     }
 
