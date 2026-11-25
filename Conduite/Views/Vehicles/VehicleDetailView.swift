@@ -97,6 +97,7 @@ struct VehicleDetailView: View {
                 Button { showAddFuel = true } label: {
                     Text("Ajouter un plein").font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                 }
+                .buttonStyle(.plain)
             }
 
             if let result = model.fuelResult {
