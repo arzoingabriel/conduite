@@ -16,17 +16,18 @@ struct VehicleDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 30) {
                 header
                 figuresGrid
                 fuelSection
                 actions
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 40)
         }
+        .scrollIndicators(.hidden)
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(vehicle.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -47,34 +48,46 @@ struct VehicleDetailView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 24) {
             if let photo = VehicleImageCache.photo(for: vehicle) {
-                PhotoBanner(image: photo, height: 210)
+                PhotoBanner(image: photo, height: 220)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(vehicle.name.isEmpty ? "Véhicule" : vehicle.name)
+                    .font(.largeTitle.weight(.bold)).tracking(-0.8)
+                Text([vehicle.plate, vehicle.fuelType.label].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(Theme.textSecondary)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Eyebrow("Compteur estimé")
-                Text("\(Fmt.number(model.odometerKm)) km")
-                    .font(.system(size: 36, weight: .semibold))
-                    .monospacedDigit()
-                Text([vehicle.plate, vehicle.fuelType.label].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.footnote).foregroundStyle(Theme.textSecondary)
-                if !vehicle.photoCredit.isEmpty {
-                    Text("Photo : \(vehicle.photoCredit)").font(.caption2).foregroundStyle(Theme.textSecondary)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(Fmt.number(model.odometerKm))
+                        .font(.system(size: 52, weight: .light)).tracking(-1.5).monospacedDigit()
+                        .minimumScaleFactor(0.6).lineLimit(1)
+                    Text("km").font(.body).foregroundStyle(Theme.textSecondary)
                 }
             }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if !vehicle.photoCredit.isEmpty {
+                Text("Photo : \(vehicle.photoCredit)").font(.caption2).foregroundStyle(Theme.textSecondary)
+            }
         }
-        .cardFlush()
     }
 
     private var figuresGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            StatCard(title: "Distance suivie",value: Fmt.number(model.trackedKm), unit: "km", icon: "road.lanes")
-            StatCard(title: "Trajets", value: "\(model.driverTrips.count)", icon: "car.fill")
-            StatCard(title: "Cette semaine",value: Fmt.number(model.weekKm), unit: "km", icon: "calendar")
-            StatCard(title: "Vitesse max", value: Fmt.speed(model.driverTrips.map(\.maxSpeed).max() ?? 0),
-                     unit: "km/h", icon: "bolt.fill", tint: Theme.warn)
+        VStack(alignment: .leading, spacing: 18) {
+            Rectangle().fill(Theme.hairline).frame(height: 0.5)
+            HStack(alignment: .top, spacing: 0) {
+                figure("Distance suivie", "\(Fmt.number(model.trackedKm)) km")
+                figure("Trajets", "\(model.driverTrips.count)")
+                figure("Cette semaine", "\(Fmt.number(model.weekKm)) km")
+            }
+            HStack(alignment: .top, spacing: 0) {
+                figure("Vitesse max", "\(Fmt.speed(model.driverTrips.map(\.maxSpeed).max() ?? 0)) km/h")
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+            }
+            Rectangle().fill(Theme.hairline).frame(height: 0.5)
         }
     }
 
@@ -84,18 +97,17 @@ struct VehicleDetailView: View {
                 Text("Carburant").font(.headline)
                 Spacer()
                 Button { showAddFuel = true } label: {
-                    Label("Ajouter un plein", systemImage: "plus.circle.fill").font(.subheadline.weight(.semibold))
+                    Text("Ajouter un plein").font(.subheadline.weight(.medium))
                 }
             }
 
             if let result = model.fuelResult {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 0) {
                     figure("Consommation", "\(Fmt.number(result.consumption, 1)) \(vehicle.fuelType.consumptionUnit)")
                     figure("Coût au km", "\(Fmt.number(result.costPerKm, 2)) €")
                 }
-                PillLabel(text: result.reliability == .measured ? "Valeurs mesurées" : "Valeurs estimées",
-                          icon: result.reliability == .measured ? "checkmark.seal.fill" : "questionmark.circle.fill",
-                          color: result.reliability == .measured ? Theme.good : Theme.warn)
+                Text(result.reliability == .measured ? "Valeurs mesurées entre pleins complets." : "Valeurs estimées : renseignez le compteur à chaque plein.")
+                    .font(.caption).foregroundStyle(Theme.textSecondary)
             }
 
             if model.consumptionSeries.count >= 2 {
@@ -114,7 +126,7 @@ struct VehicleDetailView: View {
                 Text("Dépenses de carburant par mois").font(.subheadline.weight(.semibold))
                 Chart(model.monthlySpend, id: \.month) { bucket in
                     BarMark(x: .value("Mois", bucket.month, unit: .month), y: .value("€", bucket.euros))
-                        .foregroundStyle(Theme.accent.gradient).cornerRadius(5)
+                        .foregroundStyle(Theme.accent).cornerRadius(5)
                 }
                 .frame(height: 110)
             }
@@ -154,22 +166,26 @@ struct VehicleDetailView: View {
     }
 
     private func figure(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(Theme.textSecondary)
-            Text(value).font(.system(.headline)).minimumScaleFactor(0.7).lineLimit(1)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(value).font(.body.weight(.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.cardStrong, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var actions: some View {
         Button(role: .destructive) { confirmDelete = true } label: {
-            Label("Supprimer le véhicule", systemImage: "trash")
-                .font(.headline)
-                .foregroundStyle(Theme.bad)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .background(Theme.bad.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            HStack(spacing: 14) {
+                Image(systemName: "trash").font(.system(size: 15, weight: .medium)).frame(width: 22)
+                Text("Supprimer le véhicule").font(.body)
+                Spacer()
+            }
+            .foregroundStyle(Theme.bad)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .cardFlush()
     }
 }
