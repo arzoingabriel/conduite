@@ -43,6 +43,7 @@ struct TripDetailView: View {
     @State private var analyzingRoads = false
     @State private var showFullMap = false
     @State private var page: DetailPage = .summary
+    @Namespace private var tabNamespace
 
     init(trip: Trip) {
         self.trip = trip
@@ -61,43 +62,55 @@ struct TripDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
-                header
-                mapCard
+            VStack(spacing: -28) {
+                mapHero
 
-                Picker("Page", selection: $page) {
-                    ForEach(DetailPage.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                VStack(alignment: .leading, spacing: 28) {
+                    titleBlock
+                    keyFigures
+                    pageTabs
 
-                switch page {
-                case .summary:
-                    if model.samples.count > 1 { speedCard }
-                    statsGrid
-                    if !trip.habitNote.isEmpty { habitNote }
-                case .analysis:
-                    if let partner { roundTripCard(partner) }
-                    if !similar.isEmpty { comparisonSection }
-                    analysisSections
-                case .options:
-                    driverCard
-                    placesCard
-                    actionsCard
+                    Group {
+                        switch page {
+                        case .summary:
+                            if model.samples.count > 1 { speedCard }
+                            if !trip.habitNote.isEmpty { habitNote }
+                        case .analysis:
+                            if let partner { roundTripCard(partner) }
+                            if !similar.isEmpty { comparisonSection }
+                            analysisSections
+                        case .options:
+                            driverCard
+                            placesCard
+                            actionsCard
+                        }
+                    }
+                    .transition(.opacity)
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 26)
+                .padding(.bottom, 48)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.background, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
         }
+        .ignoresSafeArea(edges: .top)
+        .scrollIndicators(.hidden)
         .fullScreenCover(isPresented: $showFullMap) {
             FullScreenMapView(model: model, selectedTime: $selectedTime, onSelect: select)
         }
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(trip.displayName)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { draftName = trip.name; renaming = true } label: { Image(systemName: "pencil") }
-                    .accessibilityLabel("Renommer")
+                Button { draftName = trip.name; renaming = true } label: {
+                    Image(systemName: "pencil")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(8)
+                        .background(.regularMaterial, in: Circle())
+                }
+                .accessibilityLabel("Renommer")
             }
         }
         .alert("Renommer le trajet", isPresented: $renaming) {
@@ -156,45 +169,81 @@ struct TripDetailView: View {
 
     // MARK: - En-tête
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(Fmt.sentenceDate(trip.startDate))
-                        .font(.system(.headline))
-                    Text("\(Fmt.time(trip.startDate)) – \(Fmt.time(trip.endDate ?? trip.startDate))\(trip.vehicle.map { " · \($0.name)" } ?? "")")
-                        .font(.footnote).foregroundStyle(Theme.textSecondary)
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Eyebrow("\(Fmt.sentenceDate(trip.startDate)) · \(Fmt.time(trip.startDate))")
+            if let route = trip.routeNames {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(route.from).font(.title.weight(.bold)).tracking(-0.6)
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.turn.down.right")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                        Text(route.to).font(.title.weight(.bold)).tracking(-0.6)
+                    }
                 }
+            } else {
+                Text(trip.displayName).font(.title.weight(.bold)).tracking(-0.6)
+            }
+            if let vehicle = trip.vehicle, !vehicle.name.isEmpty {
+                Text(vehicle.name).font(.subheadline).foregroundStyle(Theme.textSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 4)
+    }
+
+    /// Onglets textuels à filet : plus légers qu'un sélecteur segmenté.
+    private var pageTabs: some View {
+        HStack(spacing: 26) {
+            ForEach(DetailPage.allCases) { item in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { page = item }
+                } label: {
+                    VStack(spacing: 8) {
+                        Text(item.label)
+                            .font(.subheadline.weight(page == item ? .semibold : .regular))
+                            .foregroundStyle(page == item ? Color.primary : Theme.textSecondary)
+                        ZStack {
+                            Capsule().fill(Color.clear).frame(height: 2)
+                            if page == item {
+                                Capsule().fill(Color.primary).frame(height: 2)
+                                    .matchedGeometryEffect(id: "tab", in: tabNamespace)
+                            }
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer()
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
     }
 
     // MARK: - Carte
 
-    private var mapCard: some View {
-        VStack(spacing: 0) {
-            TripMapView(model: model, selectedTime: selectedTime, onSelect: select, camera: $camera)
-                .overlay(alignment: .topTrailing) {
-                    Button { showFullMap = true } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.accent)
-                            .padding(10)
-                            .background(.regularMaterial, in: Circle())
-                    }
-                    .padding(10)
-                    .accessibilityLabel("Carte en plein écran")
+    private var mapHero: some View {
+        TripMapView(model: model, selectedTime: selectedTime, onSelect: select, camera: $camera)
+            .frame(height: 400)
+            .overlay(alignment: .topTrailing) {
+                Button { showFullMap = true } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .padding(10)
+                        .background(.regularMaterial, in: Circle())
                 }
-            .frame(height: 320)
-
-            selectionReadout
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.card)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.top, 110)
+                .padding(.trailing, 16)
+                .accessibilityLabel("Carte en plein écran")
+            }
+            .overlay(alignment: .bottomLeading) {
+                selectionReadout
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.leading, 16)
+                    .padding(.bottom, 44)
+            }
     }
 
     @ViewBuilder
@@ -218,11 +267,10 @@ struct TripDetailView: View {
                 }
             }
         } else {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 legendItem(.low, "Modérée")
                 legendItem(.mid, "Rapide")
                 legendItem(.high, "Excessive")
-                Spacer(minLength: 0)
             }
         }
     }
@@ -237,78 +285,99 @@ struct TripDetailView: View {
     // MARK: - Graphique de vitesse et relecture
 
     private var speedCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Vitesse").font(.headline)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Vitesse").font(.headline)
+                Spacer()
+                Text("km/h").font(.caption).foregroundStyle(Theme.textSecondary)
+            }
             Chart {
                 ForEach(model.analysis.speeding) { event in
                     RectangleMark(xStart: .value("Début", event.start),
                                   xEnd: .value("Fin", max(event.end, event.start.addingTimeInterval(2))),
                                   yStart: .value("Min", 0),
                                   yEnd: .value("Max", max(trip.maxSpeed * 1.1, 10)))
-                        .foregroundStyle(Theme.bad.opacity(0.16))
+                        .foregroundStyle(Theme.bad.opacity(0.14))
                 }
                 ForEach(model.samples) { sample in
+                    AreaMark(x: .value("Heure", sample.date), y: .value("km/h", sample.speed))
+                        .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.22), Theme.accent.opacity(0.0)],
+                                                        startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.monotone)
                     LineMark(x: .value("Heure", sample.date), y: .value("km/h", sample.speed))
                         .foregroundStyle(Theme.accent)
+                        .lineStyle(StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
                         .interpolationMethod(.monotone)
                 }
                 ForEach(model.eventMarks) { mark in
                     PointMark(x: .value("Heure", mark.event.timestamp), y: .value("km/h", mark.speed))
                         .foregroundStyle(Theme.bad)
-                        .symbolSize(70)
+                        .symbolSize(50)
                 }
                 if let time = selectedTime {
                     RuleMark(x: .value("Sélection", time))
-                        .foregroundStyle(Theme.textSecondary.opacity(0.7))
+                        .foregroundStyle(Theme.textSecondary.opacity(0.6))
+                        .lineStyle(StrokeStyle(lineWidth: 1))
                 }
             }
             .chartXSelection(value: $chartSelection)
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                    AxisGridLine()
-                    AxisValueLabel(format: .dateTime.hour().minute())
+            .chartYAxis {
+                AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { _ in
+                    AxisGridLine().foregroundStyle(Theme.hairline)
+                    AxisValueLabel().font(.caption2).foregroundStyle(Theme.textSecondary)
                 }
             }
-            .frame(height: 190)
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisValueLabel(format: .dateTime.hour().minute()).font(.caption2).foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .frame(height: 170)
 
-            HStack(spacing: 18) {
-                Button { replay.step(seconds: -10) } label: { Image(systemName: "gobackward.10").font(.title3) }
-                    .accessibilityLabel("Reculer de 10 secondes")
+            HStack(spacing: 14) {
                 Button { replay.toggle() } label: {
-                    Image(systemName: replay.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 40))
+                    Image(systemName: replay.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .background(Theme.accent, in: Circle())
                 }
                 .accessibilityLabel(replay.isPlaying ? "Pause" : "Lecture")
-                Button { replay.step(seconds: 10) } label: { Image(systemName: "goforward.10").font(.title3) }
-                    .accessibilityLabel("Avancer de 10 secondes")
-                Spacer()
+
+                Slider(value: Binding(get: { replay.fraction }, set: { replay.seek(fraction: $0) }))
+                    .tint(Theme.accent)
+
                 Button { replay.cycleSpeed() } label: {
                     Text("\(Int(replay.multiplier))×")
-                        .font(.subheadline.weight(.semibold)).monospacedDigit()
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Theme.cardStrong, in: Capsule())
+                        .font(.footnote.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(minWidth: 30)
                 }
                 .accessibilityLabel("Vitesse de lecture")
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Theme.accent)
-
-            Slider(value: Binding(get: { replay.fraction }, set: { replay.seek(fraction: $0) }))
         }
         .card()
     }
 
     // MARK: - Statistiques essentielles
 
-    private var statsGrid: some View {
-        VStack(spacing: 8) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                StatCard(title: "Distance", value: Fmt.distance(trip.distance), unit: "km", icon: "road.lanes")
-                StatCard(title: "Durée", value: Fmt.duration(trip.duration), icon: "timer")
-                StatCard(title: "Vitesse moyenne", value: Fmt.speed(trip.averageOverallSpeed), unit: "km/h", icon: "gauge.medium")
-                StatCard(title: "Moyenne hors arrêts", value: Fmt.speed(trip.averageMovingSpeed), unit: "km/h", icon: "gauge.high")
-                StatCard(title: "Pointe", value: Fmt.speed(trip.maxSpeed), unit: "km/h", icon: "bolt.fill", tint: Theme.warn)
-                StatCard(title: "Arrêts", value: "\(trip.stopCount)", icon: "octagon.fill", tint: Theme.textSecondary)
+    private var keyFigures: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            HStack(alignment: .top, spacing: 0) {
+                bigFigure("Distance", Fmt.distance(trip.distance), "km")
+                bigFigure("Durée", Fmt.duration(trip.duration), "")
+                bigFigure("Moyenne", Fmt.speed(trip.averageOverallSpeed), "km/h")
             }
+
+            Rectangle().fill(Theme.hairline).frame(height: 0.5)
+
+            HStack(alignment: .top, spacing: 0) {
+                smallFigure("Pointe", "\(Fmt.speed(trip.maxSpeed)) km/h")
+                smallFigure("Hors arrêts", "\(Fmt.speed(trip.averageMovingSpeed)) km/h")
+                smallFigure("Arrêts", "\(trip.stopCount)")
+            }
+
             if trip.nightSeconds > 60 {
                 HStack {
                     Text("Conduite de nuit").font(.subheadline).foregroundStyle(Theme.textSecondary)
@@ -316,15 +385,38 @@ struct TripDetailView: View {
                     Text("\(Fmt.km(trip.nightMeters)) · \(Fmt.duration(trip.nightSeconds))")
                         .font(.subheadline.weight(.medium)).monospacedDigit()
                 }
-                .padding(.horizontal, 4)
             }
             if trip.estimatedMeters > 50 {
                 Text("Dont \(Fmt.number(trip.estimatedMeters / 1000, 1)) km estimés : le signal GPS a été perdu (tunnel, parking couvert). Cette portion n'est pas une mesure.")
                     .font(.caption).foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
             }
         }
+    }
+
+    private func bigFigure(_ title: String, _ value: String, _ unit: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Eyebrow(title)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .font(.system(size: 32, weight: .light))
+                    .tracking(-0.8)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                if !unit.isEmpty {
+                    Text(unit).font(.footnote).foregroundStyle(Theme.textSecondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func smallFigure(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(Theme.textSecondary)
+            Text(value).font(.body.weight(.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var habitNote: some View {
@@ -695,16 +787,14 @@ struct TripDetailView: View {
     // MARK: - Actions
 
     private var actionsCard: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             if let next = mergeCandidate {
                 let gap = Int(next.startDate.timeIntervalSince(trip.endDate ?? next.startDate) / 60)
-                Button {
+                actionRow("Fusionner avec le trajet suivant", detail: "\(gap) min plus tard", icon: "arrow.triangle.merge") {
                     TripActions.merge(trip, with: next, context: context)
                     model.rebuild()
-                } label: {
-                    Label("Fusionner avec le trajet suivant (\(gap) min plus tard)", systemImage: "arrow.triangle.merge")
                 }
-                .buttonStyle(SecondaryButtonStyle())
+                Rectangle().fill(Theme.hairline).frame(height: 0.5)
             }
 
             Menu {
@@ -713,20 +803,34 @@ struct TripDetailView: View {
                 Button("Parcours GPX") { export { try ExportService.gpx(for: trip) } }
                 Button("Données JSON") { export { try ExportService.json(for: trip) } }
             } label: {
-                Label("Exporter", systemImage: "square.and.arrow.up")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(Theme.cardStrong, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                actionLabel("Exporter", detail: nil, icon: "square.and.arrow.up", color: Theme.accent)
             }
 
-            Button(role: .destructive) { confirmDelete = true } label: {
-                Label("Supprimer le trajet", systemImage: "trash")
-                    .font(.headline)
-                    .foregroundStyle(Theme.bad)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(Theme.bad.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
+            Rectangle().fill(Theme.hairline).frame(height: 0.5)
+            actionRow("Supprimer le trajet", detail: nil, icon: "trash", color: Theme.bad) { confirmDelete = true }
         }
+        .cardFlush()
+    }
+
+    private func actionRow(_ title: String, detail: String?, icon: String, color: Color = Theme.accent,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) { actionLabel(title, detail: detail, icon: icon, color: color) }
+            .buttonStyle(.plain)
+    }
+
+    private func actionLabel(_ title: String, detail: String?, icon: String, color: Color) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body)
+                if let detail { Text(detail).font(.caption).foregroundStyle(Theme.textSecondary) }
+            }
+            Spacer()
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .contentShape(Rectangle())
     }
 
     private func export(_ make: () throws -> URL) {
@@ -759,7 +863,7 @@ struct AnalysisSection<Content: View>: View {
             VStack(alignment: .leading, spacing: 10) { content() }
                 .padding(.top, 10)
         } label: {
-            Label(title, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+            Text(title).font(.headline).foregroundStyle(.primary)
         }
         .tint(Theme.textSecondary)
         .card()
