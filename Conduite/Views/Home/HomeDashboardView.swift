@@ -280,18 +280,20 @@ struct HomeDashboardView: View {
     }
 
     /// État du suivi automatique, lisible d'un coup d'œil.
-    @ViewBuilder
     private var trackingBadge: some View {
-        if telemetry.state == .probing {
-            PillLabel(text: "Détection en cours", icon: "dot.radiowaves.left.and.right", color: Theme.accent)
-        } else if autoDetect, telemetry.authorization == .authorizedAlways {
-            PillLabel(text: telemetry.carConnected ? "Véhicule connecté" : "Suivi actif",
-                      icon: telemetry.carConnected ? "car.fill" : "checkmark.circle.fill", color: Theme.good)
-        } else if autoDetect {
-            PillLabel(text: "Suivi limité", icon: "exclamationmark.triangle.fill", color: Theme.warn)
-        } else {
-            PillLabel(text: "Suivi manuel", icon: "pause.circle.fill", color: Theme.textSecondary)
+        let status: (text: String, color: Color) = {
+            if telemetry.state == .probing { return ("Détection en cours", Theme.accent) }
+            if autoDetect, telemetry.authorization == .authorizedAlways {
+                return (telemetry.carConnected ? "Véhicule connecté" : "Suivi actif", Theme.good)
+            }
+            if autoDetect { return ("Suivi limité", Theme.warn) }
+            return ("Suivi manuel", Theme.textSecondary)
+        }()
+        return HStack(spacing: 6) {
+            Circle().fill(status.color).frame(width: 7, height: 7)
+            Text(status.text).font(.footnote.weight(.medium)).foregroundStyle(Theme.textSecondary)
         }
+        .padding(.top, 6)
     }
 
 

@@ -37,16 +37,16 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selection) {
             LiveDriveView()
-                .tabItem { Label("Accueil", systemImage: "house.fill") }
+                .tabItem { Label("Accueil", systemImage: "house") }
                 .tag(0)
             TripHistoryView()
-                .tabItem { Label("Trajets", systemImage: "list.bullet.rectangle") }
+                .tabItem { Label("Trajets", systemImage: "list.bullet") }
                 .tag(1)
             StatsAndSettingsView()
-                .tabItem { Label("Bilan", systemImage: "chart.bar.xaxis") }
+                .tabItem { Label("Bilan", systemImage: "chart.bar") }
                 .tag(2)
             ProfileView()
-                .tabItem { Label("Profil", systemImage: "person.crop.circle") }
+                .tabItem { Label("Profil", systemImage: "person") }
                 .tag(3)
         }
         // Dès qu'un trajet démarre (automatiquement ou non), on revient sur l'écran de conduite.
