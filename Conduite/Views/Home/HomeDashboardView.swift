@@ -245,10 +245,10 @@ struct HomeDashboardView: View {
                     Spacer()
                     Text("Fiche du véhicule")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(.primary)
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
             .padding(20)
@@ -314,7 +314,7 @@ struct HomeDashboardView: View {
                 Text("Carburant").font(.headline)
                 Spacer()
                 Button { showAddFuel = true } label: {
-                    Text("Ajouter un plein").font(.subheadline.weight(.medium))
+                    Text("Ajouter un plein").font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                 }
             }
             if let result = model.fuelResult {

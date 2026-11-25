@@ -95,7 +95,7 @@ struct VehicleDetailView: View {
                 Text("Carburant").font(.headline)
                 Spacer()
                 Button { showAddFuel = true } label: {
-                    Text("Ajouter un plein").font(.subheadline.weight(.medium))
+                    Text("Ajouter un plein").font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                 }
             }
 

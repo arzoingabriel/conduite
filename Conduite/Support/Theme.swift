@@ -22,11 +22,11 @@ extension Color {
 }
 
 enum Theme {
-    /// Une seule couleur d'accent, réservée à ce qui est interactif ou « aujourd'hui ».
-    static let accent = Color(light: 0x2A4FE0, dark: 0x86A2FF)
+    /// Rouge du logo : une seule couleur d'accent, réservée à ce qui est interactif ou « aujourd'hui ». L'alerte (bad) reste plus sombre pour ne pas se confondre.
+    static let accent = Color(light: 0xD92B22, dark: 0xFF6259)
     static let good = Color(light: 0x1E7A4C, dark: 0x5BD398)
     static let warn = Color(light: 0xB45309, dark: 0xF2B24C)
-    static let bad = Color(light: 0xC62828, dark: 0xF07878)
+    static let bad = Color(light: 0x9E1C16, dark: 0xF07878)
     static let background = Color(light: 0xF6F6F4, dark: 0x09090A)
     static let card = Color(light: 0xFFFFFF, dark: 0x141416)
     static let cardStrong = Color(light: 0xEEEEEB, dark: 0x202023)
