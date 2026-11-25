@@ -2,15 +2,14 @@ import SwiftUI
 import UIKit
 
 struct CardModifier: ViewModifier {
-    var padding: CGFloat = 18
+    var padding: CGFloat = 20
 
     func body(content: Content) -> some View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.04), radius: 10, y: 3)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
     }
 }
 
@@ -20,10 +19,9 @@ extension View {
     /// Carte sans marge intérieure (photo pleine largeur, listes).
     func cardFlush() -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.04), radius: 10, y: 3)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
     }
 }
 
@@ -54,7 +52,8 @@ struct StatCard: View {
             Eyebrow(title).lineLimit(1).minimumScaleFactor(0.8)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value)
-                    .font(.system(size: 28, weight: .semibold, design: .rounded))
+                    .font(.system(size: 30, weight: .medium))
+                    .tracking(-0.6)
                     .monospacedDigit()
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
@@ -96,7 +95,7 @@ struct VehicleAvatar: View {
                         .foregroundStyle(Theme.textSecondary)
                 } else {
                     Text(monogram)
-                        .font(.system(size: size * 0.32, weight: .semibold, design: .rounded))
+                        .font(.system(size: size * 0.32, weight: .semibold))
                         .foregroundStyle(Theme.textSecondary)
                 }
             }

@@ -150,7 +150,7 @@ struct SpeedGauge: View {
 
             VStack(spacing: 0) {
                 Text("\(Int(speed.rounded()))")
-                    .font(.system(size: 96, weight: .bold, design: .rounded))
+                    .font(.system(size: 96, weight: .bold))
                     .monospacedDigit()
                     .minimumScaleFactor(0.5)
                     .contentTransition(.numericText())

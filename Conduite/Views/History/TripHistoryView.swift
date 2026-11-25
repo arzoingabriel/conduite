@@ -3,6 +3,8 @@ import SwiftData
 
 struct TripRow: View {
     let trip: Trip
+    /// Chevron dessiné par la ligne elle-même (hors des listes, qui l'ajoutent seules).
+    var showsChevron = false
     @Environment(LocalSyncService.self) private var sync
 
     /// Étiquettes utiles seulement : mode, nuit, GPS dégradé, envoi en attente (deux au maximum).
@@ -19,15 +21,8 @@ struct TripRow: View {
         return Array(result.prefix(2))
     }
 
-    private var drivenVehicle: Vehicle? { trip.isDriver && trip.transport == .car ? trip.vehicle : nil }
-
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VehicleAvatar(vehicle: drivenVehicle, size: 46,
-                          fallback: drivenVehicle == nil && trip.transport != .transit ? "–" : nil,
-                          symbol: trip.transport == .transit ? "point.topleft.down.to.point.bottomright.curvepath" : nil)
-                .opacity(trip.isDriver ? 1 : 0.6)
-
+        HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 5) {
                 routeTitle
                 Text("\(Fmt.time(trip.startDate)) · \(Fmt.duration(trip.duration))")
@@ -42,6 +37,7 @@ struct TripRow: View {
                         }
                         PillLabel(text: tags[0].text, color: tags[0].color)
                     }
+                    .padding(.top, 2)
                 }
             }
             .layoutPriority(1)
@@ -50,7 +46,7 @@ struct TripRow: View {
 
             VStack(alignment: .trailing, spacing: 3) {
                 Text(Fmt.km(trip.distance))
-                    .font(.system(.body, design: .rounded).weight(.semibold))
+                    .font(.system(.body).weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
                 Text("max \(Fmt.speed(trip.maxSpeed)) km/h")
@@ -60,26 +56,29 @@ struct TripRow: View {
                     .lineLimit(1)
             }
             .fixedSize(horizontal: true, vertical: false)
+
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary.opacity(0.6))
+            }
         }
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
     }
 
-    /// Départ et arrivée sur deux lignes lisibles (jamais tronqués au milieu d'un nom) ; un nom simple sinon.
+    /// Départ et arrivée en une phrase lisible, la flèche discrète ; un nom simple sinon.
     @ViewBuilder
     private var routeTitle: some View {
         if let route = trip.routeNames {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(route.from)
-                    .font(.system(.body, design: .rounded).weight(.semibold))
-                    .lineLimit(2)
-                Text("→ \(route.to)")
-                    .font(.system(.subheadline, design: .rounded))
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(2)
-            }
+            (Text(route.from).foregroundColor(.primary)
+             + Text("  →  ").foregroundColor(Theme.textSecondary)
+             + Text(route.to).foregroundColor(.primary))
+                .font(.system(.body).weight(.semibold))
+                .lineLimit(2)
         } else {
             Text(trip.displayName)
-                .font(.system(.body, design: .rounded).weight(.semibold))
+                .font(.system(.body).weight(.semibold))
                 .lineLimit(2)
         }
     }

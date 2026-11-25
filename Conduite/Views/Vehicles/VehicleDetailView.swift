@@ -54,7 +54,7 @@ struct VehicleDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Eyebrow("Compteur estimé")
                 Text("\(Fmt.number(model.odometerKm)) km")
-                    .font(.system(size: 36, weight: .semibold, design: .rounded))
+                    .font(.system(size: 36, weight: .semibold))
                     .monospacedDigit()
                 Text([vehicle.plate, vehicle.fuelType.label].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.footnote).foregroundStyle(Theme.textSecondary)
@@ -156,7 +156,7 @@ struct VehicleDetailView: View {
     private func figure(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.caption).foregroundStyle(Theme.textSecondary)
-            Text(value).font(.system(.headline, design: .rounded)).minimumScaleFactor(0.7).lineLimit(1)
+            Text(value).font(.system(.headline)).minimumScaleFactor(0.7).lineLimit(1)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

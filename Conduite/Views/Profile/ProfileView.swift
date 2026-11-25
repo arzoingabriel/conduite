@@ -94,11 +94,12 @@ struct ProfileView: View {
 
     private func row(_ section: SettingsSection) -> some View {
         HStack(spacing: 14) {
-            if section == .vehicles, let first = vehicles.first {
-                VehicleAvatar(vehicle: first, size: 40)
-            }
+            Image(systemName: section.icon)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 22)
             VStack(alignment: .leading, spacing: 3) {
-                Text(section.title).font(.system(.body, design: .rounded).weight(.medium))
+                Text(section.title).font(.system(.body).weight(.medium))
                 Text(summary(section)).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
             }
             Spacer()

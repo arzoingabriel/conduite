@@ -136,12 +136,6 @@ struct HomeDashboardView: View {
 
         weekChart(model)
 
-        HStack(spacing: 10) {
-            miniStat("Distance", "\(Fmt.number(model.weekKm)) km")
-            miniStat("Durée", Fmt.duration(model.weekDuration))
-            miniStat("Vitesse max", model.weekMaxSpeed > 0 ? "\(Fmt.speed(model.weekMaxSpeed)) km/h" : "–")
-        }
-
         fuelCard(model)
 
         if let suggestion = currentSuggestion { suggestionCard(suggestion) }
@@ -154,7 +148,7 @@ struct HomeDashboardView: View {
                     .textCase(.uppercase)
                 NavigationLink(value: last) {
                     VStack(alignment: .leading, spacing: 8) {
-                        TripRow(trip: last)
+                        TripRow(trip: last, showsChevron: true)
                         if !last.habitNote.isEmpty {
                             Text(last.habitNote).font(.footnote).foregroundStyle(Theme.textSecondary)
                         }
@@ -187,44 +181,45 @@ struct HomeDashboardView: View {
                 PhotoBanner(image: photo, height: 176)
             }
 
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 24) {
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(model.vehicle.name.isEmpty ? "Véhicule" : model.vehicle.name)
-                            .font(.system(.title3, design: .rounded).weight(.semibold))
+                            .font(.title2.weight(.semibold))
+                            .tracking(-0.3)
                         Text([model.vehicle.plate, model.vehicle.fuelType.label].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.footnote).foregroundStyle(Theme.textSecondary)
+                            .font(.subheadline).foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
                     trackingBadge
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     Eyebrow("Compteur estimé")
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(Fmt.number(model.odometerKm))
-                            .font(.system(size: 40, weight: .semibold, design: .rounded))
+                            .font(.system(size: 52, weight: .light))
+                            .tracking(-1.5)
                             .monospacedDigit()
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
-                        Text("km").font(.subheadline).foregroundStyle(Theme.textSecondary)
+                        Text("km").font(.body).foregroundStyle(Theme.textSecondary)
                     }
                 }
 
-                HStack(spacing: 8) {
-                    if let change = model.weekChangePercent {
-                        PillLabel(text: "\(change >= 0 ? "+" : "")\(Fmt.number(change)) % cette semaine", color: Theme.good)
+                VStack(alignment: .leading, spacing: 12) {
+                    Eyebrow("7 derniers jours")
+                    HStack(alignment: .top, spacing: 0) {
+                        heroFigure("Distance", "\(Fmt.number(model.weekKm)) km")
+                        heroDivider
+                        heroFigure("Durée", Fmt.duration(model.weekDuration))
+                        heroDivider
+                        heroFigure("Vitesse max", model.weekMaxSpeed > 0 ? "\(Fmt.speed(model.weekMaxSpeed)) km/h" : "–")
                     }
-                    PillLabel(text: "\(model.driverTrips.count) trajet\(model.driverTrips.count > 1 ? "s" : "")",
-                              color: Theme.textSecondary)
-                    Spacer()
-                    Text("Fiche")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
                 }
 
                 if let parking = model.parking {
-                    Divider()
+                    Rectangle().fill(Theme.hairline).frame(height: 0.5)
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Stationné \(parking.date.formatted(.relative(presentation: .named)))")
@@ -240,15 +235,44 @@ struct HomeDashboardView: View {
                             Text("Itinéraire")
                                 .font(.footnote.weight(.semibold))
                                 .padding(.horizontal, 14).padding(.vertical, 8)
-                                .background(Theme.accent.opacity(0.12), in: Capsule())
+                                .background(Theme.accent.opacity(0.10), in: Capsule())
                         }
                     }
                 }
+
+                Rectangle().fill(Theme.hairline).frame(height: 0.5)
+                HStack {
+                    Text("\(model.driverTrips.count) trajet\(model.driverTrips.count > 1 ? "s" : "") enregistré\(model.driverTrips.count > 1 ? "s" : "")")
+                        .font(.subheadline).foregroundStyle(Theme.textSecondary)
+                    Spacer()
+                    Text("Fiche du véhicule")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.accent)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
             }
-            .padding(18)
+            .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .cardFlush()
+    }
+
+    private func heroFigure(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(Theme.textSecondary)
+            Text(value)
+                .font(.system(.body).weight(.medium))
+                .monospacedDigit()
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var heroDivider: some View {
+        Rectangle().fill(Theme.hairline).frame(width: 0.5, height: 34).padding(.trailing, 14)
     }
 
     private func confidenceLabel(_ value: Double) -> String {
@@ -270,48 +294,29 @@ struct HomeDashboardView: View {
         }
     }
 
-    private func miniStat(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(Theme.textSecondary)
-            Text(value)
-                .font(.system(.headline, design: .rounded))
-                .monospacedDigit()
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
 
-    private func smallCard(icon: String, tint: Color, title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Eyebrow(title).lineLimit(1)
-            Text(value)
-                .font(.system(.headline, design: .rounded))
-                .monospacedDigit()
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
+
+
 
     private func weekChart(_ model: VehicleViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Cette semaine").font(.system(.headline, design: .rounded))
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Cette semaine").font(.headline)
                 Spacer()
                 Text("km par jour").font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Chart(model.lastSevenDays) { day in
-                BarMark(x: .value("Jour", day.label), y: .value("km", day.kilometers))
-                    .foregroundStyle(day.isToday ? Theme.accent : Theme.cardStrong)
-                    .cornerRadius(6)
+                BarMark(x: .value("Jour", day.label), y: .value("km", day.kilometers), width: .fixed(18))
+                    .foregroundStyle(day.isToday ? Theme.accent : Theme.textSecondary.opacity(0.22))
+                    .cornerRadius(5)
             }
             .chartYAxis(.hidden)
-            .frame(height: 110)
+            .chartXAxis {
+                AxisMarks { _ in
+                    AxisValueLabel().font(.caption2).foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .frame(height: 96)
         }
         .card()
     }
@@ -319,18 +324,16 @@ struct HomeDashboardView: View {
     // MARK: - Carburant
 
     private func fuelCard(_ model: VehicleViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Carburant").font(.system(.headline, design: .rounded))
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Carburant").font(.headline)
                 Spacer()
                 Button { showAddFuel = true } label: {
-                    Text("+ Plein").font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                    Text("Ajouter un plein").font(.subheadline.weight(.medium))
                 }
             }
             if let result = model.fuelResult {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 0) {
                     fuelFigure("Consommation", "\(Fmt.number(result.consumption, 1)) \(model.vehicle.fuelType.consumptionUnit)")
                     fuelFigure("Coût au km", "\(Fmt.number(result.costPerKm, 2)) €")
                     fuelFigure("Pour 100 km", "\(Fmt.number(result.costPer100Km, 1)) €")
@@ -341,7 +344,7 @@ struct HomeDashboardView: View {
                     .font(.caption).foregroundStyle(Theme.textSecondary)
             } else {
                 Text("Ajoutez deux pleins complets avec le compteur pour voir la consommation et le coût au km.")
-                    .font(.footnote).foregroundStyle(Theme.textSecondary)
+                    .font(.subheadline).foregroundStyle(Theme.textSecondary)
             }
             if let last = model.lastFuelEntry {
                 Text("Dernier plein : \(Fmt.number(last.quantity, 1)) \(model.vehicle.fuelType.quantityUnit) · \(Fmt.number(last.totalCost, 2)) € · \(last.date.formatted(date: .abbreviated, time: .omitted))")
@@ -354,7 +357,7 @@ struct HomeDashboardView: View {
     private func fuelFigure(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.caption).foregroundStyle(Theme.textSecondary)
-            Text(value).font(.system(.subheadline, design: .rounded).weight(.semibold)).minimumScaleFactor(0.7).lineLimit(1)
+            Text(value).font(.system(.subheadline).weight(.semibold)).minimumScaleFactor(0.7).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

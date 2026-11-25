@@ -164,7 +164,7 @@ struct TripDetailView: View {
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(Fmt.sentenceDate(trip.startDate))
-                        .font(.system(.headline, design: .rounded))
+                        .font(.system(.headline))
                     Text("\(Fmt.time(trip.startDate)) → \(Fmt.time(trip.endDate ?? trip.startDate))\(trip.vehicle.map { " · \($0.name)" } ?? "")")
                         .font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
@@ -445,7 +445,7 @@ struct TripDetailView: View {
     private func roundFigure(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.caption).foregroundStyle(Theme.textSecondary)
-            Text(value).font(.system(.subheadline, design: .rounded).weight(.semibold)).minimumScaleFactor(0.7).lineLimit(1)
+            Text(value).font(.system(.subheadline).weight(.semibold)).minimumScaleFactor(0.7).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

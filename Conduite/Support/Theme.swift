@@ -22,15 +22,19 @@ extension Color {
 }
 
 enum Theme {
-    static let accent = Color(light: 0x2563EB, dark: 0x7CA6FF)
-    static let good = Color(light: 0x15803D, dark: 0x4ADE80)
-    static let warn = Color(light: 0xC2410C, dark: 0xFBBF24)
-    static let bad = Color(light: 0xDC2626, dark: 0xF87171)
-    static let background = Color(light: 0xF5F6F8, dark: 0x090B0F)
-    static let card = Color(light: 0xFFFFFF, dark: 0x13161C)
-    static let cardStrong = Color(light: 0xECEEF2, dark: 0x1D2129)
-    static let hairline = Color(light: 0xE5E7EB, dark: 0x252A33)
-    static let textSecondary = Color(light: 0x6B7280, dark: 0x9BA3B0)
+    /// Une seule couleur d'accent, réservée à ce qui est interactif ou « aujourd'hui ».
+    static let accent = Color(light: 0x2A4FE0, dark: 0x86A2FF)
+    static let good = Color(light: 0x1E7A4C, dark: 0x5BD398)
+    static let warn = Color(light: 0xB45309, dark: 0xF2B24C)
+    static let bad = Color(light: 0xC62828, dark: 0xF07878)
+    static let background = Color(light: 0xF6F6F4, dark: 0x09090A)
+    static let card = Color(light: 0xFFFFFF, dark: 0x141416)
+    static let cardStrong = Color(light: 0xEEEEEB, dark: 0x202023)
+    static let hairline = Color(light: 0xE4E4E0, dark: 0x28282C)
+    static let textSecondary = Color(light: 0x6C6C70, dark: 0x9C9CA3)
+
+    /// Arrondi unique de toutes les cartes.
+    static let cardRadius: CGFloat = 20
 
     static func speedColor(_ kmh: Double, limit: Double) -> Color {
         if kmh >= limit { return bad }
