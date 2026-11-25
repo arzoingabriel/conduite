@@ -30,7 +30,7 @@ struct TripRow: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 routeTitle
-                Text("\(Fmt.time(trip.startDate)) → \(Fmt.time(trip.endDate ?? trip.startDate)) · \(Fmt.duration(trip.duration))")
+                Text("\(Fmt.time(trip.startDate)) · \(Fmt.duration(trip.duration))")
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
