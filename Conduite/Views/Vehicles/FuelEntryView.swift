@@ -30,17 +30,20 @@ struct FuelEntryView: View {
             Form {
                 Section {
                     DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
-                    TextField("Quantité (\(vehicle.fuelType.quantityUnit))", text: $quantityText)
-                        .keyboardType(.decimalPad)
-                    TextField("Prix total (€)", text: $costText)
-                        .keyboardType(.decimalPad)
+                    LabeledContent("Quantité (\(vehicle.fuelType.quantityUnit))") {
+                        TextField("0", text: $quantityText).multilineTextAlignment(.trailing).keyboardType(.decimalPad)
+                    }
+                    LabeledContent("Prix total (€)") {
+                        TextField("0", text: $costText).multilineTextAlignment(.trailing).keyboardType(.decimalPad)
+                    }
                     if let unitPrice {
                         LabeledContent("Prix à l'unité", value: unitPrice)
                     }
                 }
                 Section {
-                    TextField("Compteur (km)", text: $odometerText)
-                        .keyboardType(.decimalPad)
+                    LabeledContent("Compteur (km)") {
+                        TextField("0", text: $odometerText).multilineTextAlignment(.trailing).keyboardType(.decimalPad)
+                    }
                     Toggle("Plein complet", isOn: $isFullTank)
                 } footer: {
                     Text("La consommation se calcule entre deux pleins complets dont le compteur est renseigné.")

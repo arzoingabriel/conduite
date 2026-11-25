@@ -43,7 +43,13 @@ enum Fmt {
     static func dayTitle(_ date: Date) -> String {
         if Calendar.current.isDateInToday(date) { return "Aujourd'hui" }
         if Calendar.current.isDateInYesterday(date) { return "Hier" }
-        return date.formatted(.dateTime.weekday(.wide).day().month(.wide)).capitalized
+        return sentenceDate(date)
+    }
+
+    /// « Mercredi 25 novembre » : majuscule au premier mot seulement (usage français).
+    static func sentenceDate(_ date: Date) -> String {
+        let text = date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     static func g(_ value: Double) -> String { number(value, 2) + " G" }

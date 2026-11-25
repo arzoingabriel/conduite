@@ -66,10 +66,10 @@ struct HomeDashboardView: View {
     private var header: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)).capitalized)
+                Text(Fmt.sentenceDate(Date()))
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
-                Text("Mes véhicules").font(.largeTitle.weight(.semibold))
+                Text("Accueil").font(.largeTitle.weight(.semibold))
             }
             Spacer()
             Button {
@@ -134,19 +134,12 @@ struct HomeDashboardView: View {
         }
         .buttonStyle(.plain)
 
-        HStack(spacing: 10) {
-            miniStat("Semaine", "\(Fmt.number(model.weekKm)) km")
-            miniStat("Temps", Fmt.duration(model.weekDuration))
-            miniStat("Moyenne", "\(Fmt.speed(model.weekAverageSpeed)) km/h")
-        }
-
         weekChart(model)
 
         HStack(spacing: 10) {
-            smallCard(icon: "bolt.fill", tint: Theme.warn, title: "Vitesse max (7 j)",
-                      value: model.weekMaxSpeed > 0 ? "\(Fmt.speed(model.weekMaxSpeed)) km/h" : "–")
-            smallCard(icon: "car.fill", tint: Theme.accent, title: "Trajets (7 j)",
-                      value: "\(model.weekTrips.count)")
+            miniStat("Distance", "\(Fmt.number(model.weekKm)) km")
+            miniStat("Durée", Fmt.duration(model.weekDuration))
+            miniStat("Vitesse max", model.weekMaxSpeed > 0 ? "\(Fmt.speed(model.weekMaxSpeed)) km/h" : "–")
         }
 
         fuelCard(model)
@@ -234,14 +227,14 @@ struct HomeDashboardView: View {
                     Divider()
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Garée \(parking.date.formatted(.relative(presentation: .named)))")
+                            Text("Stationné \(parking.date.formatted(.relative(presentation: .named)))")
                                 .font(.subheadline.weight(.medium))
-                            Text("Précision ±\(Int(parking.accuracy.rounded())) m · confiance \(confidenceLabel(parking.confidence))")
+                            Text("Position à ±\(Int(parking.accuracy.rounded())) m · fiabilité \(confidenceLabel(parking.confidence))")
                                 .font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                         Spacer()
                         Button {
-                            let url = URL(string: "http://maps.apple.com/?ll=\(parking.coordinate.latitude),\(parking.coordinate.longitude)&q=Ma%20voiture")!
+                            let url = URL(string: "http://maps.apple.com/?ll=\(parking.coordinate.latitude),\(parking.coordinate.longitude)&q=Mon%20v%C3%A9hicule")!
                             UIApplication.shared.open(url)
                         } label: {
                             Text("Itinéraire")
@@ -266,9 +259,9 @@ struct HomeDashboardView: View {
     @ViewBuilder
     private var trackingBadge: some View {
         if telemetry.state == .probing {
-            PillLabel(text: "Vérification", icon: "dot.radiowaves.left.and.right", color: Theme.accent)
+            PillLabel(text: "Détection en cours", icon: "dot.radiowaves.left.and.right", color: Theme.accent)
         } else if autoDetect, telemetry.authorization == .authorizedAlways {
-            PillLabel(text: telemetry.carConnected ? "Voiture détectée" : "Suivi auto actif",
+            PillLabel(text: telemetry.carConnected ? "Véhicule connecté" : "Suivi actif",
                       icon: telemetry.carConnected ? "car.fill" : "checkmark.circle.fill", color: Theme.good)
         } else if autoDetect {
             PillLabel(text: "Suivi limité", icon: "exclamationmark.triangle.fill", color: Theme.warn)
@@ -308,7 +301,7 @@ struct HomeDashboardView: View {
     private func weekChart(_ model: VehicleViewModel) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("7 derniers jours").font(.system(.headline, design: .rounded))
+                Text("Cette semaine").font(.system(.headline, design: .rounded))
                 Spacer()
                 Text("km par jour").font(.caption).foregroundStyle(Theme.textSecondary)
             }

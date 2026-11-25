@@ -70,9 +70,9 @@ struct VehicleDetailView: View {
 
     private var figuresGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            StatCard(title: "Km suivis", value: Fmt.number(model.trackedKm), unit: "km", icon: "road.lanes")
+            StatCard(title: "Distance suivie",value: Fmt.number(model.trackedKm), unit: "km", icon: "road.lanes")
             StatCard(title: "Trajets", value: "\(model.driverTrips.count)", icon: "car.fill")
-            StatCard(title: "7 derniers jours", value: Fmt.number(model.weekKm), unit: "km", icon: "calendar")
+            StatCard(title: "Cette semaine",value: Fmt.number(model.weekKm), unit: "km", icon: "calendar")
             StatCard(title: "Vitesse max", value: Fmt.speed(model.driverTrips.map(\.maxSpeed).max() ?? 0),
                      unit: "km/h", icon: "bolt.fill", tint: Theme.warn)
         }

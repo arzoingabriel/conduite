@@ -12,7 +12,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .vehicles: return "Mes véhicules"
         case .places: return "Mes lieux"
-        case .car: return "Voiture et Bluetooth"
+        case .car: return "Bluetooth et CarPlay"
         case .driving: return "Conduite et alertes"
         case .detection: return "Suivi automatique"
         case .appearance: return "Apparence"
@@ -141,7 +141,7 @@ struct SettingsView: View {
             Picker("Sensibilité", selection: $sensitivity) {
                 ForEach(Sensitivity.allCases) { Text($0.label).tag($0.rawValue) }
             }
-            Toggle("Exclure les arrêts (< 3 km/h) de la moyenne", isOn: $excludeStops)
+            Toggle("Moyenne sans les arrêts", isOn: $excludeStops)
             Toggle("Garder l'écran allumé en conduisant", isOn: $keepAwake)
                 .onChange(of: keepAwake) { _, _ in telemetry.refreshIdleTimer() }
             Toggle("Vibration lors d'une alerte", isOn: $haptics)
@@ -158,7 +158,8 @@ struct SettingsView: View {
         Section {
             Toggle("Démarrage automatique des trajets", isOn: $autoDetect)
                 .onChange(of: autoDetect) { _, value in telemetry.setAutoDetect(value) }
-            Picker("Fin du trajet après un arrêt de", selection: $stopDelay) {
+            Picker("Fin du trajet après un arrêt de", selection: $stopDelay)
+                .accessibilityHint("Durée d'immobilité avant que le trajet se termine automatiquement") {
                 ForEach([3, 5, 10, 20], id: \.self) { Text("\($0) min").tag($0) }
             }
             Toggle("Notifications de l'app", isOn: $notifyTripEnd)
@@ -175,14 +176,14 @@ struct SettingsView: View {
             if let notificationTestMessage {
                 Text(notificationTestMessage).font(.footnote).foregroundStyle(Theme.textSecondary)
             }
-            LabeledContent("Localisation") {
+            LabeledContent("Position") {
                 Text(authorizationText).foregroundStyle(authorizationColor)
             }
             Button("Ouvrir les réglages iOS") { HealthChecker.openSystemSettings() }
         } header: {
-            Text("Détection automatique")
+            Text("Démarrage et fin des trajets")
         } footer: {
-            Text("Pour un démarrage fiable : localisation sur « Toujours », Mouvement et forme activé, Actualisation en arrière-plan activée. Ne fermez pas l'app depuis le sélecteur d'applications.")
+            Text("Pour un suivi fiable, dans les réglages d'iOS : Position sur « Toujours », Mouvement et forme activé, Actualisation en arrière-plan activée. Ne fermez pas l'app depuis le sélecteur d'applications.")
         }
     }
 
@@ -219,7 +220,7 @@ struct SettingsView: View {
                     HStack {
                         Label(place.name, systemImage: place.icon)
                         Spacer()
-                        Text("\(Int(place.radius)) m").font(.footnote).foregroundStyle(Theme.textSecondary)
+                        Text("zone de \(Int(place.radius)) m").font(.footnote).foregroundStyle(Theme.textSecondary)
                     }
                 }
                 .foregroundStyle(.primary)
@@ -233,9 +234,9 @@ struct SettingsView: View {
                 Label("Ajouter un lieu", systemImage: "plus.circle.fill")
             }
         } header: {
-            Text("Lieux personnalisés")
+            Text("Mes lieux")
         } footer: {
-            Text("Domicile, travail, salle de sport… par adresse, position ou zone. Les trajets sont classés et nommés automatiquement (par exemple « Maison → Travail »). Nombre de lieux illimité.")
+            Text("Domicile, travail, salle de sport… Les départs et arrivées dans la zone d'un lieu sont reconnus et nommés automatiquement (par exemple « Domicile → Travail »).")
         }
         .sheet(isPresented: $showNewPlace) { PlaceEditView(place: nil, prefill: nil) }
         .sheet(item: $editingPlace) { PlaceEditView(place: $0, prefill: nil) }
@@ -246,7 +247,7 @@ struct SettingsView: View {
     private var carSection: some View {
         Section {
             if CarConnectionMonitor.shared.isCarConnected {
-                Label("Voiture détectée", systemImage: "car.fill").foregroundStyle(Theme.good)
+                Label("Véhicule connecté", systemImage: "car.fill").foregroundStyle(Theme.good)
             }
             ForEach(carNames, id: \.self) { name in
                 HStack {
@@ -272,16 +273,16 @@ struct SettingsView: View {
                     if !carNames.contains(name) { carNames.append(name) }
                     AppSettings.carBluetoothNames = carNames
                     CarConnectionMonitor.shared.evaluate()
-                    carMessage = "« \(name) » est associé à votre voiture."
+                    carMessage = "« \(name) » est associé à votre véhicule."
                 } else {
-                    carMessage = "Connectez d'abord l'iPhone au Bluetooth de la voiture (audio), puis réessayez."
+                    carMessage = "Connectez d'abord l'iPhone au Bluetooth du véhicule (audio), puis réessayez."
                 }
             } label: {
-                Label("Associer le Bluetooth de ma voiture", systemImage: "plus.circle.fill")
+                Label("Associer le Bluetooth du véhicule", systemImage: "plus.circle.fill")
             }
             if let carMessage { Text(carMessage).font(.footnote).foregroundStyle(Theme.textSecondary) }
         } header: {
-            Text("Voiture")
+            Text("Appareils associés")
         } footer: {
             Text("CarPlay et le Bluetooth associé servent d'indice pour démarrer et terminer le suivi plus vite quand l'app est active. iOS ne permet pas de réveiller une app fermée à cette connexion : la détection par mouvement reste le mécanisme principal, et la vitesse GPS confirme toujours un trajet.")
         }

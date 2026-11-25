@@ -37,7 +37,7 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selection) {
             LiveDriveView()
-                .tabItem { Label("Conduite", systemImage: "steeringwheel") }
+                .tabItem { Label("Accueil", systemImage: "house.fill") }
                 .tag(0)
             TripHistoryView()
                 .tabItem { Label("Trajets", systemImage: "list.bullet.rectangle") }

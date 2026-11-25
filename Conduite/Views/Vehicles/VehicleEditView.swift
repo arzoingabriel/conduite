@@ -40,26 +40,34 @@ struct VehicleEditView: View {
                 photoSection
 
                 Section("Véhicule") {
-                    TextField("Modèle exact (ex. Renault Clio V)", text: $name)
-                    TextField("Immatriculation", text: $plate)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
+                    LabeledContent("Nom") {
+                        TextField("Ex. Renault Clio V", text: $name).multilineTextAlignment(.trailing)
+                    }
+                    LabeledContent("Plaque") {
+                        TextField("AB-123-CD", text: $plate)
+                            .multilineTextAlignment(.trailing)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                    }
                     Picker("Carburant", selection: $fuelType) {
                         ForEach(FuelType.allCases) { Text($0.label).tag($0) }
                     }
                 }
                 Section {
-                    TextField("Compteur actuel (km)", text: $odometerText)
-                        .keyboardType(.decimalPad)
+                    LabeledContent("Compteur (km)") {
+                        TextField("0", text: $odometerText)
+                            .multilineTextAlignment(.trailing)
+                            .keyboardType(.decimalPad)
+                    }
                 } header: {
                     Text("Kilométrage")
                 } footer: {
-                    Text("Saisissez le compteur de la voiture aujourd'hui. Conduite y ajoutera les kilomètres de vos trajets. Vous pourrez le recaler à tout moment.")
+                    Text("Saisissez le compteur du véhicule aujourd'hui. Conduite y ajoutera les kilomètres de vos trajets. Vous pourrez le corriger à tout moment.")
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle(vehicle == nil ? "Nouveau véhicule" : "Modifier")
+            .navigationTitle(vehicle == nil ? "Nouveau véhicule" : "Modifier le véhicule")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }

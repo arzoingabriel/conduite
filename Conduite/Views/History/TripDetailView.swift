@@ -163,7 +163,7 @@ struct TripDetailView: View {
                     VehicleAvatar(vehicle: trip.vehicle, size: 44)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("\(trip.startDate.formatted(.dateTime.weekday(.wide).day().month(.wide)).capitalized)")
+                    Text(Fmt.sentenceDate(trip.startDate))
                         .font(.system(.headline, design: .rounded))
                     Text("\(Fmt.time(trip.startDate)) → \(Fmt.time(trip.endDate ?? trip.startDate))\(trip.vehicle.map { " · \($0.name)" } ?? "")")
                         .font(.footnote).foregroundStyle(Theme.textSecondary)
@@ -222,11 +222,11 @@ struct TripDetailView: View {
             }
         } else {
             HStack(spacing: 14) {
-                legendItem(.low, "Fluide")
+                legendItem(.low, "Modérée")
                 legendItem(.mid, "Rapide")
                 legendItem(.high, "Excessive")
                 Spacer()
-                Text("Touchez la carte ou le graphique").font(.caption).foregroundStyle(Theme.textSecondary)
+                Text("Touchez le tracé").font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -677,7 +677,7 @@ struct TripDetailView: View {
                 roundFigure("Confiance", parking.confidenceLabel)
             }
             Button {
-                let url = URL(string: "http://maps.apple.com/?ll=\(parking.latitude),\(parking.longitude)&q=Ma%20voiture")!
+                let url = URL(string: "http://maps.apple.com/?ll=\(parking.latitude),\(parking.longitude)&q=Mon%20v%C3%A9hicule")!
                 UIApplication.shared.open(url)
             } label: {
                 Label("Ouvrir dans Plans", systemImage: "map.fill").font(.footnote.weight(.semibold))

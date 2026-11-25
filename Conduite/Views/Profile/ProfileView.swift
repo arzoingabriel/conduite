@@ -118,11 +118,11 @@ struct ProfileView: View {
             return places.isEmpty ? "Domicile, travail, salle de sport…" : "\(places.count) lieu\(places.count > 1 ? "x" : "")"
         case .car:
             let names = AppSettings.carBluetoothNames
-            return names.isEmpty ? "CarPlay ou Bluetooth de la voiture" : names.joined(separator: ", ")
+            return names.isEmpty ? "Aucun appareil associé" : names.joined(separator: ", ")
         case .driving:
             return "Alerte de vitesse à \(Int(speedLimit)) km/h"
         case .detection:
-            let permission = telemetry.authorization == .authorizedAlways ? "localisation « Toujours »" : "localisation à corriger"
+            let permission = telemetry.authorization == .authorizedAlways ? "position « Toujours »" : "position à corriger"
             return autoDetect ? "Automatique · \(permission)" : "Démarrage manuel"
         case .appearance:
             return AppearanceMode(rawValue: appearance)?.label ?? "Automatique"
