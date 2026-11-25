@@ -4,6 +4,8 @@ name: Captures d'écran
 # Permet de voir l'interface sans iPhone ni Mac : télécharger l'artefact « captures ».
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/app-conduite-ios]
 
 jobs:
   captures:
