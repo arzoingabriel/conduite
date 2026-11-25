@@ -290,7 +290,7 @@ extension ExportService {
             c.heading("Activité")
             c.row("Trajets", "\(summary.count)", bold: true)
             c.row("Distance", Fmt.km(summary.distance), bold: true)
-            c.row("Temps de conduite", Fmt.duration(summary.duration))
+            c.row("Durée", Fmt.duration(summary.duration))
             c.row("Vitesse moyenne globale", "\(Fmt.speed(summary.averageSpeed)) km/h")
             c.row("Vitesse moyenne en mouvement", "\(Fmt.speed(summary.averageMovingSpeed)) km/h")
             c.row("Vitesse maximale", "\(Fmt.speed(summary.maxSpeed)) km/h")

@@ -80,7 +80,7 @@ struct PlaceEditView: View {
 
                 Section {
                     Slider(value: $radius, in: 50...1000, step: 25)
-                    LabeledContent("Rayon de la zone", value: "\(Int(radius)) m")
+                    LabeledContent("Taille de la zone", value: "\(Int(radius)) m")
                 } footer: {
                     Text("Les départs et arrivées situés dans cette zone sont classés automatiquement.")
                 }

@@ -72,11 +72,11 @@ struct StatsAndSettingsView: View {
         let s = stats.summary(for: period)
         return LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
             StatCard(title: "Distance", value: Fmt.distance(s.distance), unit: "km", icon: "road.lanes")
-            StatCard(title: "Temps de conduite", value: Fmt.duration(s.duration), icon: "timer")
+            StatCard(title: "Durée", value: Fmt.duration(s.duration), icon: "timer")
             StatCard(title: "Trajets", value: "\(s.count)", icon: "car.fill")
             StatCard(title: "Vitesse max", value: Fmt.speed(s.maxSpeed), unit: "km/h", icon: "bolt.fill", tint: Theme.warn)
-            StatCard(title: "Moyenne globale", value: Fmt.speed(s.averageSpeed), unit: "km/h", icon: "gauge.medium")
-            StatCard(title: "Moyenne en mouvement", value: Fmt.speed(s.averageMovingSpeed), unit: "km/h", icon: "gauge.high")
+            StatCard(title: "Vitesse moyenne", value: Fmt.speed(s.averageSpeed), unit: "km/h", icon: "gauge.medium")
+            StatCard(title: "Moyenne hors arrêts", value: Fmt.speed(s.averageMovingSpeed), unit: "km/h", icon: "gauge.high")
         }
     }
 

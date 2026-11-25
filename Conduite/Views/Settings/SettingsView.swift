@@ -124,7 +124,7 @@ struct SettingsView: View {
                 Label("Ajouter un véhicule", systemImage: "plus.circle.fill")
             }
         } header: {
-            Text("Véhicules")
+            EmptyView()
         } footer: {
             Text("Les nouveaux trajets sont rattachés au véhicule sélectionné sur l'accueil.")
         }
@@ -146,7 +146,7 @@ struct SettingsView: View {
                 .onChange(of: keepAwake) { _, _ in telemetry.refreshIdleTimer() }
             Toggle("Vibration lors d'une alerte", isOn: $haptics)
         } header: {
-            Text("Conduite")
+            EmptyView()
         } footer: {
             Text("La sensibilité règle les seuils de freinage, d'accélération et de virage (de 0,36 G en élevée à 0,56 G en faible).")
         }
@@ -180,7 +180,7 @@ struct SettingsView: View {
             }
             Button("Ouvrir les réglages iOS") { HealthChecker.openSystemSettings() }
         } header: {
-            Text("Démarrage et fin des trajets")
+            EmptyView()
         } footer: {
             Text("Pour un suivi fiable, dans les réglages d'iOS : Position sur « Toujours », Mouvement et forme activé, Actualisation en arrière-plan activée. Ne fermez pas l'app depuis le sélecteur d'applications.")
         }
@@ -202,7 +202,7 @@ struct SettingsView: View {
     // MARK: - Apparence
 
     private var appearanceSection: some View {
-        Section("Apparence") {
+        Section {
             Picker("Thème", selection: $appearance) {
                 ForEach(AppearanceMode.allCases) { Text($0.label).tag($0.rawValue) }
             }
@@ -233,7 +233,7 @@ struct SettingsView: View {
                 Label("Ajouter un lieu", systemImage: "plus.circle.fill")
             }
         } header: {
-            Text("Mes lieux")
+            EmptyView()
         } footer: {
             Text("Domicile, travail, salle de sport… Les départs et arrivées dans la zone d'un lieu sont reconnus et nommés automatiquement (par exemple « Domicile → Travail »).")
         }
@@ -281,9 +281,9 @@ struct SettingsView: View {
             }
             if let carMessage { Text(carMessage).font(.footnote).foregroundStyle(Theme.textSecondary) }
         } header: {
-            Text("Appareils associés")
+            EmptyView()
         } footer: {
-            Text("CarPlay et le Bluetooth associé servent d'indice pour démarrer et terminer le suivi plus vite quand l'app est active. iOS ne permet pas de réveiller une app fermée à cette connexion : la détection par mouvement reste le mécanisme principal, et la vitesse GPS confirme toujours un trajet.")
+            Text("Connectez d'abord l'iPhone au Bluetooth du véhicule, puis touchez « Associer ». Quand le véhicule se connecte ou se déconnecte, le trajet démarre ou se termine plus vite. Le mouvement et le GPS restent la référence : un appareil associé seul ne lance jamais un trajet.")
         }
     }
 
@@ -293,7 +293,7 @@ struct SettingsView: View {
         Section {
             Toggle("Limitations de vitesse et types de route", isOn: $roadAnalysis)
         } header: {
-            Text("Analyse routière")
+            EmptyView()
         } footer: {
             Text("Pour connaître la limitation et le type de chaque route, le tracé d'un trajet terminé est envoyé une seule fois à OpenStreetMap (service Overpass). Aucun compte, aucun identifiant. Désactivez pour que les positions ne quittent jamais votre téléphone.")
         }
@@ -335,7 +335,7 @@ struct SettingsView: View {
                 Text(error).font(.footnote).foregroundStyle(Theme.warn)
             }
         } header: {
-            Text("Serveur local")
+            EmptyView()
         } footer: {
             Text("Laissez vide pour désactiver. Les trajets sont envoyés en JSON vers /api/trips dès que le serveur est joignable (Wi-Fi maison).")
         }
@@ -358,11 +358,11 @@ struct SettingsView: View {
             Button { showImporter = true } label: {
                 Label("Restaurer une sauvegarde", systemImage: "square.and.arrow.down")
             }
-            Button("Alléger les anciens trajets (plus de 90 jours)") { confirmCleanup = true }
+            Button("Libérer de l'espace (tracés de plus de 90 jours)") { confirmCleanup = true }
             if let dataMessage { Text(dataMessage).font(.footnote).foregroundStyle(Theme.textSecondary) }
             if let cleanupMessage { Text(cleanupMessage).font(.footnote).foregroundStyle(Theme.textSecondary) }
         } header: {
-            Text("Données")
+            EmptyView()
         } footer: {
             Text("La sauvegarde JSON contient tout (trajets, positions, véhicules, pleins, lieux) et se restaure sur un autre iPhone sans rien supprimer. Enregistrez-la dans l'app Fichiers (iCloud Drive) pour une copie hors du téléphone.")
         }
@@ -381,8 +381,8 @@ struct SettingsView: View {
                 dataMessage = error.localizedDescription
             }
         }
-        .confirmationDialog("Alléger les anciens trajets ?", isPresented: $confirmCleanup, titleVisibility: .visible) {
-            Button("Alléger", role: .destructive) { cleanup() }
+        .confirmationDialog("Libérer de l'espace ?", isPresented: $confirmCleanup, titleVisibility: .visible) {
+            Button("Libérer", role: .destructive) { cleanup() }
         } message: {
             Text("Le tracé sur la carte et la courbe de vitesse de ces trajets seront supprimés ; leurs statistiques et analyses sont conservées. Exportez d'abord une sauvegarde si vous voulez garder les tracés.")
         }
@@ -410,7 +410,7 @@ struct SettingsView: View {
     // MARK: - À propos
 
     private var aboutSection: some View {
-        Section("À propos") {
+        Section {
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
             #if ICLOUD
             LabeledContent("Sauvegarde iCloud", value: "Activée")
