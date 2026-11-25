@@ -67,15 +67,23 @@ struct TripRow: View {
         .contentShape(Rectangle())
     }
 
-    /// Départ et arrivée en une phrase lisible, la flèche discrète ; un nom simple sinon.
+    /// Départ puis arrivée sur deux lignes nettes, jamais coupées au milieu ; un nom simple sinon.
     @ViewBuilder
     private var routeTitle: some View {
         if let route = trip.routeNames {
-            (Text(route.from).foregroundColor(.primary)
-             + Text("  \(Image(systemName: "arrow.right"))  ").font(.footnote.weight(.semibold)).foregroundColor(Theme.textSecondary)
-             + Text(route.to).foregroundColor(.primary))
-                .font(.system(.body).weight(.semibold))
-                .lineLimit(2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(route.from)
+                    .font(.system(.body).weight(.semibold))
+                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.turn.down.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                    Text(route.to)
+                        .font(.system(.body).weight(.medium))
+                        .lineLimit(1)
+                }
+            }
         } else {
             Text(trip.displayName)
                 .font(.system(.body).weight(.semibold))
