@@ -158,8 +158,7 @@ struct SettingsView: View {
         Section {
             Toggle("Démarrage automatique des trajets", isOn: $autoDetect)
                 .onChange(of: autoDetect) { _, value in telemetry.setAutoDetect(value) }
-            Picker("Fin du trajet après un arrêt de", selection: $stopDelay)
-                .accessibilityHint("Durée d'immobilité avant que le trajet se termine automatiquement") {
+            Picker("Fin du trajet après un arrêt de", selection: $stopDelay) {
                 ForEach([3, 5, 10, 20], id: \.self) { Text("\($0) min").tag($0) }
             }
             Toggle("Notifications de l'app", isOn: $notifyTripEnd)
