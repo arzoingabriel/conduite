@@ -157,6 +157,33 @@ final class IntegrationTests: XCTestCase {
         XCTAssertEqual(trip.endPlaceName, "Autre")
     }
 
+    func testPlaceMatchingToleratesLateStartAndUsesRestingOrigin() {
+        let trip = makeTrip(start: base, speeds: ramp(from: 0, to: 50, accel: 2) + [Double](repeating: 50, count: 100) + ramp(from: 50, to: 0, accel: 3))
+        let first = trip.sortedPoints.first!
+        // « Domicile » à ~180 m du premier point enregistré, rayon 100 m : seule la marge de tolérance le retrouve.
+        let home = SavedPlace(name: "Domicile", icon: "house.fill", latitude: first.latitude - 0.0016, longitude: first.longitude)
+        home.radius = 100
+        context.insert(home)
+        PlaceClassifier.apply(to: trip, places: [home])
+        XCTAssertEqual(trip.startPlaceName, "Domicile")
+        // Un lieu vraiment trop loin n'est pas retenu.
+        let far = SavedPlace(name: "Loin", icon: "mappin.circle.fill", latitude: first.latitude - 0.01, longitude: first.longitude)
+        far.radius = 100
+        context.insert(far)
+        trip.isPlaceUserSet = false
+        PlaceClassifier.apply(to: trip, places: [far])
+        XCTAssertEqual(trip.startPlaceName, "")
+        // La position au repos avant le départ est prioritaire.
+        trip.originLatitude = far.latitude
+        trip.originLongitude = far.longitude
+        PlaceClassifier.apply(to: trip, places: [far])
+        XCTAssertEqual(trip.startPlaceName, "")  // périmée (> 800 m du premier point) : ignorée
+        trip.originLatitude = first.latitude - 0.0016
+        trip.originLongitude = first.longitude
+        PlaceClassifier.apply(to: trip, places: [home])
+        XCTAssertEqual(trip.startPlaceName, "Domicile")
+    }
+
     // MARK: Export et restauration
 
     func testFullExportAndRestoreRoundTrip() throws {

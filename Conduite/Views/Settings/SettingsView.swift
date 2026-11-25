@@ -249,7 +249,19 @@ struct SettingsView: View {
                 Label("Voiture détectée", systemImage: "car.fill").foregroundStyle(Theme.good)
             }
             ForEach(carNames, id: \.self) { name in
-                Label(name, systemImage: "dot.radiowaves.left.and.right")
+                HStack {
+                    Label(name, systemImage: "dot.radiowaves.left.and.right")
+                    Spacer()
+                    Button(role: .destructive) {
+                        carNames.removeAll { $0 == name }
+                        AppSettings.carBluetoothNames = carNames
+                        CarConnectionMonitor.shared.evaluate()
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Retirer \(name)")
+                }
             }
             .onDelete { offsets in
                 carNames.remove(atOffsets: offsets)

@@ -129,7 +129,7 @@ struct PillLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(text)
+            Text(text).lineLimit(1).fixedSize()
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(.primary.opacity(0.85))

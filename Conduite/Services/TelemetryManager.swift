@@ -68,6 +68,27 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var alertTask: Task<Void, Never>?
     @ObservationIgnored private var wantsAlways = false
     @ObservationIgnored private var stopAnchor: CLLocation?
+    /// Début d'une phase à vitesse de marche (< 9 km/h) après avoir roulé : fin de trajet si elle dure.
+    /// Dernier endroit où la voiture s'est garée (mémorisé) : sert de point de départ du trajet suivant.
+    private var idleAnchor: CLLocation? {
+        get {
+            let d = UserDefaults.standard
+            guard d.object(forKey: "idleAnchorLat") != nil else { return nil }
+            return CLLocation(latitude: d.double(forKey: "idleAnchorLat"), longitude: d.double(forKey: "idleAnchorLon"))
+        }
+        set {
+            let d = UserDefaults.standard
+            if let c = newValue?.coordinate {
+                d.set(c.latitude, forKey: "idleAnchorLat")
+                d.set(c.longitude, forKey: "idleAnchorLon")
+            } else {
+                d.removeObject(forKey: "idleAnchorLat")
+                d.removeObject(forKey: "idleAnchorLon")
+            }
+        }
+    }
+    @ObservationIgnored private var walkingSince: Date?
+    @ObservationIgnored private var hasDriven = false
     @ObservationIgnored private var carDisconnectedAt: Date?
     @ObservationIgnored let carMonitor = CarConnectionMonitor.shared
     private(set) var carConnected = false
@@ -181,7 +202,7 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
     /// Cercle autour de la voiture garée : en sortir réveille l'app, même fermée.
     private func armParkedRegion() {
         guard CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
-        guard let location = lastValidLocation ?? manager.location else { return }
+        guard let location = idleAnchor ?? lastValidLocation ?? manager.location else { return }
         for region in manager.monitoredRegions { manager.stopMonitoring(for: region) }
         let region = CLCircularRegion(center: location.coordinate, radius: 150, identifier: "parked")
         region.notifyOnExit = true
@@ -262,6 +283,11 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         if let backdatedTo, start.timeIntervalSince(backdatedTo) < 300, backdatedTo < start { start = backdatedTo }
 
         let trip = Trip(startDate: start, isAutoDetected: auto)
+        // Point de départ réel : où le téléphone était au repos, sinon la dernière position connue avant le départ.
+        if let origin = idleAnchor ?? manager.location {
+            trip.originLatitude = origin.coordinate.latitude
+            trip.originLongitude = origin.coordinate.longitude
+        }
         context.insert(trip)
         trip.vehicle = VehicleStore.activeVehicle(in: context)
         currentTrip = trip
@@ -314,6 +340,10 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         // les positions de l'arrêt final : elles servent à localiser précisément la voiture stationnée.
         TripAnalyzer.apply(to: trip)
         // Puis on retire l'arrêt final des données du trajet (l'heure d'arrivée est le début de cet arrêt).
+        // Le lieu où la voiture s'est arrêtée devient le point de départ du prochain trajet.
+        if let parked = trip.sortedPoints.last(where: { $0.timestamp <= end }) {
+            idleAnchor = CLLocation(latitude: parked.latitude, longitude: parked.longitude)
+        }
         let late = (trip.points ?? []).filter { $0.timestamp > end }
         late.forEach { context.delete($0) }
         trip.isSynced = false
@@ -392,6 +422,8 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         pauseStartedAt = nil
         pausedTotal = 0
         stopAnchor = nil
+        walkingSince = nil
+        hasDriven = false
         carDisconnectedAt = nil
         lastEventDate.removeAll()
         distanceMeters = 0
@@ -533,6 +565,21 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         previousRawKmh = rawKmh
 
         maxSpeedKmh = max(maxSpeedKmh, smoothed)
+
+        // Marche à pied après le stationnement : on arrête au moment où la voiture s'est arrêtée,
+        // pas à l'arrivée à pied (sinon le trajet se termine chez soi).
+        if smoothed > 20 { hasDriven = true }
+        if smoothed < 9 {
+            if walkingSince == nil { walkingSince = location.timestamp }
+            if hasDriven, let since = walkingSince,
+               location.timestamp.timeIntervalSince(since) >= 120,
+               trip.isAutoDetected || distanceMeters > 200 {
+                finishTrip(endingAt: since)
+                return
+            }
+        } else {
+            walkingSince = nil
+        }
 
         // Arrêt prolongé → fin automatique du trajet.
         isStopped = smoothed < stopSpeedKmh

@@ -50,7 +50,7 @@ struct TransitAssessment {
 enum TripAnalyzer {
     static let stopSpeedKmh = 3.0
     static let minStopDuration: TimeInterval = 10
-    static let transitThreshold = 0.6
+    static let transitThreshold = 0.75
 
     // MARK: - Arrêts
 
@@ -175,7 +175,11 @@ enum TripAnalyzer {
         }
         if gaps >= 1 { score += 0.20; reasons.append("perte de signal puis reprise plus loin") }
 
-        let confidence = min(1, max(0, score))
+        // Des accélérations douces et des feux réguliers suffisent en ville : sans stations régulièrement
+        // espacées ni coupure de signal, on ne classe jamais un trajet en transport.
+        let structural = reasons.contains("stations régulièrement espacées")
+            || reasons.contains("perte de signal puis reprise plus loin")
+        let confidence = structural ? min(1, max(0, score)) : min(0.5, max(0, score))
         return TransitAssessment(confidence: confidence, isTransit: confidence >= transitThreshold, reasons: reasons)
     }
 

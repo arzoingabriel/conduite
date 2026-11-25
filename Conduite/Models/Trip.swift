@@ -39,6 +39,10 @@ final class Trip {
     var startPlaceName: String = ""
     var endPlaceName: String = ""
     var isPlaceUserSet: Bool = false
+    /// Position où le téléphone était au repos juste avant le départ (voiture garée) : bien plus fiable que le premier
+    /// point GPS, enregistré seulement une fois le véhicule déjà lancé. (0, 0) = inconnue.
+    var originLatitude: Double = 0
+    var originLongitude: Double = 0
     /// Mètres et secondes de conduite entre le coucher et le lever du soleil.
     var nightMeters: Double = 0
     var nightSeconds: Double = 0

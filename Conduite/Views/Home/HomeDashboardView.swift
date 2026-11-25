@@ -45,7 +45,7 @@ struct HomeDashboardView: View {
                 if vehicles.isEmpty {
                     emptyVehicleCard
                 } else if let vehicle = selected {
-                    vehicleChips
+                    if vehicles.count > 1 { vehicleChips }
                     dashboard(for: VehicleViewModel(vehicle: vehicle))
                 }
             }
@@ -102,12 +102,10 @@ struct HomeDashboardView: View {
                         activeID = vehicle.id.uuidString
                     } label: {
                         HStack(spacing: 8) {
-                            VehicleAvatar(vehicle: vehicle, size: 24)
                             Text(vehicle.name.isEmpty ? "Véhicule" : vehicle.name)
                                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                         }
-                            .padding(.leading, 8)
-                            .padding(.trailing, 14)
+                            .padding(.horizontal, 16)
                             .padding(.vertical, 6)
                             .foregroundStyle(isSelected ? Theme.background : Theme.textSecondary)
                             .background(isSelected ? Color.primary : Theme.card, in: Capsule())

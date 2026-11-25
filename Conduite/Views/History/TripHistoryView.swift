@@ -36,6 +36,8 @@ struct TripRow: View {
                     HStack(spacing: 6) {
                         ForEach(tags, id: \.text) { PillLabel(text: $0.text, color: $0.color) }
                     }
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .layoutPriority(1)
