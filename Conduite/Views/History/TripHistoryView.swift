@@ -15,7 +15,7 @@ struct TripRow: View {
         } else if !trip.isDriver {
             result.append(("Passager", Theme.textSecondary))
         }
-        if trip.isNightTrip { result.append(("Nuit", Theme.accent)) }
+        if trip.isNightTrip { result.append(("Nuit", Theme.textSecondary)) }
         if trip.hasPoorGPS { result.append(("GPS faible", Theme.warn)) }
         if sync.isEnabled && !trip.isSynced { result.append(("En attente", Theme.warn)) }
         return Array(result.prefix(2))
@@ -72,7 +72,7 @@ struct TripRow: View {
     private var routeTitle: some View {
         if let route = trip.routeNames {
             (Text(route.from).foregroundColor(.primary)
-             + Text("  →  ").foregroundColor(Theme.textSecondary)
+             + Text("  \(Image(systemName: "arrow.right"))  ").font(.footnote.weight(.semibold)).foregroundColor(Theme.textSecondary)
              + Text(route.to).foregroundColor(.primary))
                 .font(.system(.body).weight(.semibold))
                 .lineLimit(2)

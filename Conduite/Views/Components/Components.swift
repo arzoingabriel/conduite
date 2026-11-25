@@ -133,16 +133,19 @@ struct PillLabel: View {
     var icon: String?
     var color: Color = Theme.accent
 
+    /// Étiquette discrète : filet fin, aucun aplat. La couleur n'apparaît que pour une alerte ou une info clé.
+    private var isNeutral: Bool { color == Theme.textSecondary }
+
     var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(text).lineLimit(1).minimumScaleFactor(0.8)
-        }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(.primary.opacity(0.85))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(color.opacity(0.12), in: Capsule())
+        Text(text)
+            .font(.caption2.weight(.semibold))
+            .tracking(0.2)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .foregroundStyle(isNeutral ? Theme.textSecondary : color)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .overlay(Capsule().stroke(isNeutral ? Theme.hairline : color.opacity(0.35), lineWidth: 1))
     }
 }
 

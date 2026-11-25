@@ -165,7 +165,7 @@ struct TripDetailView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(Fmt.sentenceDate(trip.startDate))
                         .font(.system(.headline))
-                    Text("\(Fmt.time(trip.startDate)) → \(Fmt.time(trip.endDate ?? trip.startDate))\(trip.vehicle.map { " · \($0.name)" } ?? "")")
+                    Text("\(Fmt.time(trip.startDate)) – \(Fmt.time(trip.endDate ?? trip.startDate))\(trip.vehicle.map { " · \($0.name)" } ?? "")")
                         .font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
             }
@@ -507,7 +507,7 @@ struct TripDetailView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(stop.kind.label).font(.subheadline.weight(.medium))
-                            Text("\(Fmt.time(stop.start)) → \(Fmt.time(stop.end))").font(.caption).foregroundStyle(Theme.textSecondary)
+                            Text("\(Fmt.time(stop.start)) – \(Fmt.time(stop.end))").font(.caption).foregroundStyle(Theme.textSecondary)
                         }
                         Spacer()
                         Text(Fmt.duration(stop.duration)).font(.subheadline).monospacedDigit()
