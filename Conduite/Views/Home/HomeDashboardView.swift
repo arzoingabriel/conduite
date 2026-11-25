@@ -190,8 +190,6 @@ struct HomeDashboardView: View {
                         Text([model.vehicle.plate, model.vehicle.fuelType.label].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.subheadline).foregroundStyle(Theme.textSecondary)
                     }
-                    Spacer()
-                    trackingBadge
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -279,22 +277,7 @@ struct HomeDashboardView: View {
         value >= 0.75 ? "élevée" : (value >= 0.45 ? "moyenne" : "faible")
     }
 
-    /// État du suivi automatique, lisible d'un coup d'œil.
-    private var trackingBadge: some View {
-        let status: (text: String, color: Color) = {
-            if telemetry.state == .probing { return ("Détection en cours", Theme.accent) }
-            if autoDetect, telemetry.authorization == .authorizedAlways {
-                return (telemetry.carConnected ? "Véhicule connecté" : "Suivi actif", Theme.good)
-            }
-            if autoDetect { return ("Suivi limité", Theme.warn) }
-            return ("Suivi manuel", Theme.textSecondary)
-        }()
-        return HStack(spacing: 6) {
-            Circle().fill(status.color).frame(width: 7, height: 7)
-            Text(status.text).font(.footnote.weight(.medium)).foregroundStyle(Theme.textSecondary)
-        }
-        .padding(.top, 6)
-    }
+
 
 
 

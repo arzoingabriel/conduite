@@ -26,6 +26,10 @@ struct DemoGallery: View {
             if let vehicle = vehicles.first { FuelEntryView(vehicle: vehicle) }
         case "place":
             PlaceEditView(place: nil, prefill: nil)
+        case "live":
+            LiveHUD(speed: 87, limit: 130, paused: false, stopped: false, average: 62, maxSpeed: 104,
+                    distanceMeters: 18_400, elapsed: 1_260, eventCount: 1, alert: nil,
+                    onPause: {}, onResume: {}, onFinish: {})
         case "onboarding":
             OnboardingView { }
         default:

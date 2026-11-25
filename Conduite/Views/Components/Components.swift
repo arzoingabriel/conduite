@@ -234,3 +234,50 @@ struct ShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
+
+/// Silhouette du trajet : le tracé réel, redessiné en petit, départ (cercle vide) et arrivée (point plein).
+/// Chaque trajet a ainsi sa propre forme, reconnaissable d'un coup d'œil dans la liste.
+struct RouteGlyph: View {
+    let path: [GeoPoint]
+    var size: CGFloat = 48
+
+    var body: some View {
+        Canvas { context, canvas in
+            let points = projected(in: canvas)
+            guard points.count > 1 else { return }
+            var line = Path()
+            line.move(to: points[0])
+            points.dropFirst().forEach { line.addLine(to: $0) }
+            context.stroke(line, with: .color(Theme.accent),
+                           style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            let r: CGFloat = 3
+            let start = CGRect(x: points[0].x - r, y: points[0].y - r, width: r * 2, height: r * 2)
+            context.fill(Path(ellipseIn: start), with: .color(Theme.card))
+            context.stroke(Path(ellipseIn: start), with: .color(Theme.accent), lineWidth: 1.5)
+            let end = points[points.count - 1]
+            context.fill(Path(ellipseIn: CGRect(x: end.x - r, y: end.y - r, width: r * 2, height: r * 2)),
+                         with: .color(Theme.accent))
+        }
+        .frame(width: size, height: size)
+        .background(Theme.cardStrong.opacity(0.7), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    /// Projette les coordonnées dans le cadre en gardant les proportions réelles (la longitude se resserre avec la latitude).
+    private func projected(in canvas: CGSize) -> [CGPoint] {
+        guard path.count > 1,
+              let minLat = path.map(\.latitude).min(), let maxLat = path.map(\.latitude).max(),
+              let minLon = path.map(\.longitude).min(), let maxLon = path.map(\.longitude).max() else { return [] }
+        let midLat = (minLat + maxLat) / 2 * .pi / 180
+        let width = max((maxLon - minLon) * cos(midLat), 1e-6)
+        let height = max(maxLat - minLat, 1e-6)
+        let inset: CGFloat = 9
+        let scale = min((canvas.width - inset * 2) / width, (canvas.height - inset * 2) / height)
+        let offsetX = (canvas.width - width * scale) / 2
+        let offsetY = (canvas.height - height * scale) / 2
+        return path.map {
+            CGPoint(x: offsetX + ($0.longitude - minLon) * cos(midLat) * scale,
+                    y: offsetY + (maxLat - $0.latitude) * scale)
+        }
+    }
+}

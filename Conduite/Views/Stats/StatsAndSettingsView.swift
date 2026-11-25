@@ -23,7 +23,6 @@ struct StatsAndSettingsView: View {
                         emptyCard
                     } else {
                         summaryGrid
-                        comparisonCard
                         weeklyChartCard
                         fuelCard
                         nightRow
@@ -70,33 +69,54 @@ struct StatsAndSettingsView: View {
 
     private var summaryGrid: some View {
         let s = stats.summary(for: period)
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            StatCard(title: "Distance", value: Fmt.distance(s.distance), unit: "km", icon: "road.lanes")
-            StatCard(title: "Durée", value: Fmt.duration(s.duration), icon: "timer")
-            StatCard(title: "Trajets", value: "\(s.count)", icon: "car.fill")
-            StatCard(title: "Vitesse max", value: Fmt.speed(s.maxSpeed), unit: "km/h", icon: "bolt.fill", tint: Theme.warn)
-            StatCard(title: "Vitesse moyenne", value: Fmt.speed(s.averageSpeed), unit: "km/h", icon: "gauge.medium")
-            StatCard(title: "Moyenne hors arrêts", value: Fmt.speed(s.averageMovingSpeed), unit: "km/h", icon: "gauge.high")
+        let change = stats.distanceChange(for: period)
+        return VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 6) {
+                Eyebrow("Distance parcourue")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(Fmt.distance(s.distance))
+                        .font(.system(size: 56, weight: .light))
+                        .tracking(-1.5)
+                        .monospacedDigit()
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                        .contentTransition(.numericText())
+                    Text("km").font(.body).foregroundStyle(Theme.textSecondary)
+                }
+                if let change {
+                    HStack(spacing: 4) {
+                        Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
+                        Text("\(change >= 0 ? "+" : "")\(Fmt.number(change)) % par rapport à la période précédente")
+                    }
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.textSecondary)
+                }
+            }
+
+            Rectangle().fill(Theme.hairline).frame(height: 0.5)
+
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 18) {
+                GridRow {
+                    figure("Durée", Fmt.duration(s.duration))
+                    figure("Trajets", "\(s.count)")
+                    figure("Vitesse max", "\(Fmt.speed(s.maxSpeed)) km/h")
+                }
+                GridRow {
+                    figure("Vitesse moyenne", "\(Fmt.speed(s.averageSpeed)) km/h")
+                    figure("Hors arrêts", "\(Fmt.speed(s.averageMovingSpeed)) km/h")
+                    Color.clear.frame(height: 1)
+                }
+            }
         }
+        .card()
     }
 
-    @ViewBuilder
-    private var comparisonCard: some View {
-        if let distance = stats.distanceChange(for: period) {
-            HStack(spacing: 12) {
-                Image(systemName: distance >= 0 ? "arrow.up.right" : "arrow.down.right")
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 32, height: 32)
-                    .background(Theme.accent.opacity(0.14), in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Par rapport à la période précédente").font(.footnote).foregroundStyle(Theme.textSecondary)
-                    Text("Distance \(distance >= 0 ? "+" : "")\(Fmt.number(distance)) %")
-                        .font(.subheadline.weight(.semibold))
-                }
-                Spacer()
-            }
-            .card()
+    private func figure(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(value).font(.body.weight(.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Carburant, nuit, routes, rapport (sections discrètes)
@@ -107,7 +127,7 @@ struct StatsAndSettingsView: View {
         let estimated = stats.estimatedFuelSpend(for: period)
         if recorded > 0 || estimated > 0 {
             VStack(alignment: .leading, spacing: 10) {
-                Label("Carburant", systemImage: "fuelpump.fill").font(.subheadline.weight(.semibold))
+                Text("Carburant").font(.headline)
                 HStack {
                     Text("Dépenses enregistrées").font(.subheadline)
                     Spacer()
@@ -131,8 +151,6 @@ struct StatsAndSettingsView: View {
         let night = stats.night(for: period)
         if night.seconds > 0 {
             HStack(spacing: 12) {
-                Image(systemName: "moon.fill").foregroundStyle(Theme.accent)
-                    .frame(width: 32, height: 32).background(Theme.accent.opacity(0.14), in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Conduite de nuit").font(.subheadline.weight(.semibold))
                     Text("\(Fmt.km(night.meters)) · \(Fmt.duration(night.seconds)) · \(Int((night.share * 100).rounded())) % des trajets")
@@ -186,14 +204,29 @@ struct StatsAndSettingsView: View {
 
     private var weeklyChartCard: some View {
         let buckets = stats.weeklyKilometers
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Kilomètres par semaine").font(.headline)
-            Chart(buckets) { bucket in
-                BarMark(x: .value("Semaine", bucket.id, unit: .weekOfYear), y: .value("km", bucket.kilometers))
-                    .foregroundStyle(Theme.accent.gradient)
-                    .cornerRadius(6)
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Par semaine").font(.headline)
+                Spacer()
+                Text("km").font(.caption).foregroundStyle(Theme.textSecondary)
             }
-            .frame(height: 150)
+            Chart(buckets) { bucket in
+                BarMark(x: .value("Semaine", bucket.id, unit: .weekOfYear), y: .value("km", bucket.kilometers), width: .ratio(0.5))
+                    .foregroundStyle(Theme.accent)
+                    .cornerRadius(5)
+            }
+            .chartYAxis {
+                AxisMarks(position: .trailing) { _ in
+                    AxisGridLine().foregroundStyle(Theme.hairline)
+                    AxisValueLabel().font(.caption2).foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .chartXAxis {
+                AxisMarks { _ in
+                    AxisValueLabel(format: .dateTime.day().month(.abbreviated)).font(.caption2).foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .frame(height: 140)
         }
         .card()
     }

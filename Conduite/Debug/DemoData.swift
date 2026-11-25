@@ -61,7 +61,8 @@ enum DemoData {
                 t = t.addingTimeInterval(1)
                 travelled += sum > 0 ? speed / sum : 0
                 let fraction = index == 0 ? 0 : min(1, travelled)
-                let lat = from.latitude + (to.latitude - from.latitude) * fraction
+                let bulge = (daysAgo % 2 == 0 ? 0.004 : -0.003) * sin(fraction * .pi)
+                let lat = from.latitude + (to.latitude - from.latitude) * fraction + bulge
                 let lon = from.longitude + (to.longitude - from.longitude) * fraction
                 let point = LocationPoint(timestamp: t, latitude: lat, longitude: lon, speed: speed, altitude: 40, horizontalAccuracy: 5)
                 context.insert(point)
