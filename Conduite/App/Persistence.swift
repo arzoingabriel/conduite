@@ -6,7 +6,7 @@ enum Persistence {
 
     /// Incrémenté à chaque évolution du modèle de données. Quand il change, la base existante est copiée avant
     /// toute migration : aucune donnée utilisateur n'est jamais réinitialisée.
-    private static let schemaVersion = 4
+    private static let schemaVersion = 5
     private static let schemaVersionKey = "storeSchemaVersion"
 
     private static var supportDirectory: URL? {

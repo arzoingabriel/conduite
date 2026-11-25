@@ -129,6 +129,7 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         NotificationService.shared.locationAccessChanged(authorization)
         NotificationService.shared.refreshSummaries(context: context)
         recoverUnfinishedTrips()
+        Reanalysis.runIfNeeded(context: context)
         activity.onAutomotive = { [weak self] start in self?.automotiveDetected(since: start) }
         carMonitor.onChange = { [weak self] connected in self?.carConnectionChanged(connected) }
         carMonitor.start()

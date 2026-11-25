@@ -268,6 +268,8 @@ extension TripAnalyzer {
             trip.transport = .transit
             trip.isDriver = false
         } else {
+            // Un trajet autrefois classé « transport » à tort redevient un trajet au volant.
+            if trip.transport == .transit { trip.isDriver = true }
             trip.transport = .car
         }
     }

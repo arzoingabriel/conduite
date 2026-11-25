@@ -23,7 +23,9 @@ struct TripRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            VehicleAvatar(vehicle: drivenVehicle, size: 46, fallback: trip.transport == .transit ? "Tram" : (drivenVehicle == nil ? "–" : nil))
+            VehicleAvatar(vehicle: drivenVehicle, size: 46,
+                          fallback: drivenVehicle == nil && trip.transport != .transit ? "–" : nil,
+                          symbol: trip.transport == .transit ? "point.topleft.down.to.point.bottomright.curvepath" : nil)
                 .opacity(trip.isDriver ? 1 : 0.6)
 
             VStack(alignment: .leading, spacing: 5) {
@@ -33,11 +35,13 @@ struct TripRow: View {
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
                 if !tags.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(tags, id: \.text) { PillLabel(text: $0.text, color: $0.color) }
+                    // Si deux étiquettes ne tiennent pas côte à côte, seule la plus utile reste : jamais de retour à la ligne.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            ForEach(tags, id: \.text) { PillLabel(text: $0.text, color: $0.color) }
+                        }
+                        PillLabel(text: tags[0].text, color: tags[0].color)
                     }
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .layoutPriority(1)

@@ -10,6 +10,7 @@ struct ConduiteApp: App {
         AppSettings.registerDefaults()
         // Exécuté aussi quand iOS relance l'app en arrière-plan pour un nouveau trajet.
         let context = Persistence.container.mainContext
+        DemoData.seedIfRequested(context: context)
         TelemetryManager.shared.configure(context: context)
         LocalSyncService.shared.configure(context: context)
         NotificationService.shared.configure(context: context)

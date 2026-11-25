@@ -74,6 +74,8 @@ struct VehicleAvatar: View {
     var size: CGFloat = 46
     /// Texte affiché à la place des initiales (ex. « Tram » pour un transport en commun).
     var fallback: String?
+    /// Symbole neutre affiché à la place des initiales (déplacement hors voiture : aucun mode n'est affirmé).
+    var symbol: String?
 
     private var monogram: String {
         if let fallback { return fallback }
@@ -88,9 +90,15 @@ struct VehicleAvatar: View {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Theme.cardStrong
-                Text(monogram)
-                    .font(.system(size: size * 0.32, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.textSecondary)
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: size * 0.38, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                } else {
+                    Text(monogram)
+                        .font(.system(size: size * 0.32, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.textSecondary)
+                }
             }
         }
         // Vignette rectangulaire : une voiture est plus large que haute, elle reste entière et lisible.
@@ -129,7 +137,7 @@ struct PillLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(text).lineLimit(1).fixedSize()
+            Text(text).lineLimit(1).minimumScaleFactor(0.8)
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(.primary.opacity(0.85))

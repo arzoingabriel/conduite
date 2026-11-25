@@ -30,7 +30,7 @@ struct RootView: View {
 
 struct MainTabView: View {
     @Environment(TelemetryManager.self) private var telemetry
-    @State private var selection = 0
+    @State private var selection = UserDefaults.standard.integer(forKey: "startTab")
 
     var body: some View {
         TabView(selection: $selection) {
