@@ -15,7 +15,6 @@ struct TripRow: View {
         } else if !trip.isDriver {
             result.append(("Passager", Theme.textSecondary))
         }
-        if trip.isNightTrip { result.append(("Nuit", Theme.textSecondary)) }
         if trip.hasPoorGPS { result.append(("GPS faible", Theme.warn)) }
         if sync.isEnabled && !trip.isSynced { result.append(("En attente", Theme.warn)) }
         return Array(result.prefix(2))

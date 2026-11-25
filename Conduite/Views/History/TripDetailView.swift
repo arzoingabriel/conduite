@@ -309,6 +309,15 @@ struct TripDetailView: View {
                 StatCard(title: "Pointe", value: Fmt.speed(trip.maxSpeed), unit: "km/h", icon: "bolt.fill", tint: Theme.warn)
                 StatCard(title: "Arrêts", value: "\(trip.stopCount)", icon: "octagon.fill", tint: Theme.textSecondary)
             }
+            if trip.nightSeconds > 60 {
+                HStack {
+                    Text("Conduite de nuit").font(.subheadline).foregroundStyle(Theme.textSecondary)
+                    Spacer()
+                    Text("\(Fmt.km(trip.nightMeters)) · \(Fmt.duration(trip.nightSeconds))")
+                        .font(.subheadline.weight(.medium)).monospacedDigit()
+                }
+                .padding(.horizontal, 4)
+            }
             if trip.estimatedMeters > 50 {
                 Text("Dont \(Fmt.number(trip.estimatedMeters / 1000, 1)) km estimés : le signal GPS a été perdu (tunnel, parking couvert). Cette portion n'est pas une mesure.")
                     .font(.caption).foregroundStyle(Theme.textSecondary)
