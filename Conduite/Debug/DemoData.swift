@@ -73,6 +73,9 @@ enum DemoData {
             trip.endPlaceID = to.id; trip.endPlaceName = to.name
             trip.name = "\(from.name) → \(to.name)"
             trip.isPlaceUserSet = true
+            trip.isModeUserSet = true
+            trip.transport = .car
+            trip.isDriver = true
         }
         vehicle.baseOdometerKm = 41_000
         try? context.save()
