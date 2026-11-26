@@ -246,7 +246,7 @@ struct RouteGlyph: View {
 
     var body: some View {
         Canvas { context, canvas in
-            let points = Self.simplified(projected(in: canvas), tolerance: canvas.width * 0.06)
+            let points = Self.simplified(projected(in: canvas), tolerance: Self.tolerance(for: canvas.width))
             guard points.count > 1 else { return }
             context.stroke(Self.smoothPath(points), with: .color(Color.primary.opacity(0.85)),
                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
@@ -278,6 +278,9 @@ struct RouteGlyph: View {
                     y: offsetY + (maxLat - $0.latitude) * scale)
         }
     }
+
+    /// Simplification légère : on gomme le bruit du GPS (moins d'un point d'écart), jamais la forme du trajet.
+    static func tolerance(for width: CGFloat) -> CGFloat { width * 0.018 }
 
     /// Ramer-Douglas-Peucker : ne garde que les virages qui comptent, pour des silhouettes toutes aussi épurées.
     static func simplified(_ points: [CGPoint], tolerance: CGFloat) -> [CGPoint] {
