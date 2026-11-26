@@ -43,4 +43,23 @@ final class RouteSnapshotTests: XCTestCase {
         XCTAssertEqual(bounds.maxX, 20, accuracy: 0.5)
         XCTAssertEqual(bounds.maxY, 20, accuracy: 0.5)
     }
+
+    func testBlankMapTilesAreRejected() {
+        let size = CGSize(width: 64, height: 64)
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1
+        let flat = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor(white: 0.78, alpha: 1).setFill(); context.fill(CGRect(origin: .zero, size: size))
+        }
+        XCTAssertTrue(RouteSnapshotStore.isBlank(flat))
+
+        let textured = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            for x in stride(from: 0, to: 64, by: 8) {
+                for y in stride(from: 0, to: 64, by: 8) {
+                    UIColor(white: CGFloat((x / 8 + y / 8) % 2 == 0 ? 0.15 : 0.7), alpha: 1).setFill()
+                    context.fill(CGRect(x: x, y: y, width: 8, height: 8))
+                }
+            }
+        }
+        XCTAssertFalse(RouteSnapshotStore.isBlank(textured))
+    }
 }

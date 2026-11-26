@@ -32,6 +32,28 @@ final class RouteSnapshotStore: @unchecked Sendable {
                                   span: MKCoordinateSpan(latitudeDelta: side, longitudeDelta: side / cosLat))
     }
 
+    /// Vrai si l'image est quasi uniforme (tuiles absentes) : une vraie imagerie satellite a toujours du relief.
+    static func isBlank(_ image: UIImage) -> Bool {
+        guard let cg = image.cgImage else { return true }
+        let side = 16
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                          bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.interpolationQuality = .none
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return true }
+        let lumas = (0..<(side * side)).map {
+            0.299 * Double(pixels[$0 * 4]) + 0.587 * Double(pixels[$0 * 4 + 1]) + 0.114 * Double(pixels[$0 * 4 + 2])
+        }
+        let mean = lumas.reduce(0, +) / Double(lumas.count)
+        let variance = lumas.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(lumas.count)
+        return variance.squareRoot() < 5
+    }
+
     /// Clé stable (identique d'un lancement à l'autre) : change si le tracé change, par exemple après une fusion.
     static func cacheKey(id: UUID, path: [GeoPoint], side: CGFloat, scale: CGFloat) -> String {
         var hash: UInt64 = 14_695_981_039_346_656_037
@@ -77,6 +99,8 @@ final class RouteSnapshotStore: @unchecked Sendable {
         options.showsBuildings = false
         let snapshotter = MKMapSnapshotter(options: options)
         guard let snapshot = try? await snapshotter.start() else { return nil }
+        // Sans réseau, Plans renvoie parfois une vignette unie « sans données » : on ne la garde pas (ni en mémoire, ni sur disque).
+        guard !Self.isBlank(snapshot.image) else { return nil }
 
         let size = snapshot.image.size
         let renderer = UIGraphicsImageRenderer(size: size, format: {
