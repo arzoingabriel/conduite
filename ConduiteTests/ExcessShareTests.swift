@@ -36,7 +36,7 @@ final class ExcessShareTests: XCTestCase {
     func testNoExcessGivesZeroShare() {
         let r = RoadAnalyzer.analyze(samples: drive(kmh: 120, seconds: 90), ways: [motorway()])
         XCTAssertEqual(r.excessSeconds, 0)
-        XCTAssertGreaterThan(r.limitKnownSeconds, 60)
+        XCTAssertGreaterThan(r.limitKnownSeconds, 30)   // la route de test ne mesure que 1,6 km
         XCTAssertTrue(r.excessSpans.isEmpty)
     }
 
