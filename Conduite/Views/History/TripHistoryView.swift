@@ -22,7 +22,7 @@ struct TripRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            RouteGlyph(path: TripAnalyzer.decodePath(trip.routePathJSON), size: 50)
+            RouteThumbnail(id: trip.id, path: TripAnalyzer.decodePath(trip.routePathJSON), size: 56)
             VStack(alignment: .leading, spacing: 5) {
                 routeTitle
                 Text("\(Fmt.time(trip.startDate)) · \(Fmt.duration(trip.duration))")
