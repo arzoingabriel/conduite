@@ -50,7 +50,7 @@ struct VehicleDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 24) {
             if let photo = VehicleImageCache.photo(for: vehicle) {
-                PhotoBanner(image: photo, height: 220)
+                PhotoBanner(image: photo, height: 220, background: Theme.card)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             }
             VStack(alignment: .leading, spacing: 6) {

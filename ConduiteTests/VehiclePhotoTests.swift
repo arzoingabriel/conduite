@@ -72,4 +72,44 @@ final class VehiclePhotoTests: XCTestCase {
         XCTAssertNotNil(VehicleImageCache.photo(for: fetched))
         XCTAssertNil(VehicleImageCache.thumb(for: Vehicle(name: "Sans photo")), "sans photo : initiales à la place")
     }
+
+    // MARK: Détourage du fond blanc
+
+    private func alpha(of image: UIImage, x: Int, y: Int) -> UInt8 {
+        let cg = image.cgImage!
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(cg, in: CGRect(x: -x, y: -(cg.height - 1 - y), width: cg.width, height: cg.height))
+        return pixel[3]
+    }
+
+    func testWhiteBackgroundBecomesTransparentButCarBodyAndHighlightsStay() {
+        let size = CGSize(width: 120, height: 80)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let source = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.white.setFill(); context.fill(CGRect(origin: .zero, size: size))
+            UIColor.black.setFill(); context.fill(CGRect(x: 20, y: 20, width: 80, height: 40))
+            UIColor.white.setFill(); context.fill(CGRect(x: 50, y: 30, width: 20, height: 10))   // reflet : reste opaque
+        }
+        let result = VehiclePhotoProcessor.removingWhiteBackground(source)
+        XCTAssertEqual(alpha(of: result, x: 2, y: 2), 0, "le fond blanc relié aux bords devient transparent")
+        XCTAssertEqual(alpha(of: result, x: 30, y: 30), 255, "la carrosserie reste opaque")
+        XCTAssertEqual(alpha(of: result, x: 60, y: 35), 255, "un reflet blanc à l'intérieur n'est pas troué")
+        XCTAssertEqual(result.size, source.size)
+    }
+
+    func testPhotoWithoutWhiteBorderIsLeftUntouched() {
+        let size = CGSize(width: 60, height: 40)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let source = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor(red: 0.2, green: 0.4, blue: 0.7, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        let result = VehiclePhotoProcessor.removingWhiteBackground(source)
+        XCTAssertEqual(alpha(of: result, x: 1, y: 1), 255)
+    }
 }

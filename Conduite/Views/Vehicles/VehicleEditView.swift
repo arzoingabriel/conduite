@@ -154,7 +154,7 @@ struct VehicleEditView: View {
 
     @ViewBuilder
     private var photoPreview: some View {
-        if let photoData, let image = UIImage(data: photoData) {
+        if let image = VehicleImageCache.draft(photoData) {
             PhotoBanner(image: image, height: 170)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         } else {

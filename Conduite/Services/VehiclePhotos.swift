@@ -15,6 +15,78 @@ enum VehiclePhotoProcessor {
         }
     }
 
+    /// Rend transparent le fond blanc d'une photo détourée (voiture sur fond blanc) : en mode sombre, la voiture se
+    /// pose sur la carte au lieu d'y afficher un rectangle blanc. Seul le blanc relié aux bords est retiré, jamais un
+    /// reflet ou un chrome à l'intérieur de la voiture. Une photo à fond non blanc est renvoyée telle quelle.
+    static func removingWhiteBackground(_ image: UIImage) -> UIImage {
+        guard let source = image.cgImage else { return image }
+        let width = source.width, height = source.height
+        guard width > 4, height > 4 else { return image }
+
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return image }
+
+        func whiteness(_ index: Int) -> Int {
+            Int(min(pixels[index * 4], pixels[index * 4 + 1], pixels[index * 4 + 2]))
+        }
+        let threshold = 236
+        var removed = [Bool](repeating: false, count: width * height)
+        var stack: [Int] = []
+        func seed(_ index: Int) {
+            if !removed[index], whiteness(index) >= threshold { stack.append(index) }
+        }
+        for x in 0..<width { seed(x); seed((height - 1) * width + x) }
+        for y in 0..<height { seed(y * width); seed(y * width + width - 1) }
+        guard !stack.isEmpty else { return image }
+
+        while let index = stack.popLast() {
+            if removed[index] { continue }
+            removed[index] = true
+            let x = index % width, y = index / width
+            if x > 0 { seed(index - 1) }
+            if x < width - 1 { seed(index + 1) }
+            if y > 0 { seed(index - width) }
+            if y < height - 1 { seed(index + width) }
+        }
+
+        for index in 0..<(width * height) {
+            let base = index * 4
+            if removed[index] {
+                pixels[base] = 0; pixels[base + 1] = 0; pixels[base + 2] = 0; pixels[base + 3] = 0
+                continue
+            }
+            // Lisière : un pixel clair collé au fond retiré devient à moitié transparent, sans halo blanc net.
+            let x = index % width, y = index / width
+            let touchesBackground = (x > 0 && removed[index - 1]) || (x < width - 1 && removed[index + 1])
+                || (y > 0 && removed[index - width]) || (y < height - 1 && removed[index + width])
+            if touchesBackground {
+                let w = whiteness(index)
+                if w > 170 {
+                    let factor = max(0.0, min(1.0, Double(255 - w) / 85.0))
+                    pixels[base] = UInt8(Double(pixels[base]) * factor)
+                    pixels[base + 1] = UInt8(Double(pixels[base + 1]) * factor)
+                    pixels[base + 2] = UInt8(Double(pixels[base + 2]) * factor)
+                    pixels[base + 3] = UInt8(255 * factor)
+                }
+            }
+        }
+
+        let output: CGImage? = pixels.withUnsafeMutableBytes { buffer in
+            CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                      space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        }
+        guard let output else { return image }
+        return UIImage(cgImage: output, scale: image.scale, orientation: image.imageOrientation)
+    }
+
     static func process(_ data: Data) -> (photo: Data, thumb: Data)? {
         guard let image = UIImage(data: data),
               let photo = resized(image, maxSide: 1000).jpegData(compressionQuality: 0.82),
@@ -104,10 +176,14 @@ enum VehicleImageCache {
         guard let data else { return nil }
         let cacheKey = "\(key)-\(data.count)" as NSString
         if let cached = cache.object(forKey: cacheKey) { return cached }
-        guard let image = UIImage(data: data) else { return nil }
+        guard let decoded = UIImage(data: data) else { return nil }
+        let image = VehiclePhotoProcessor.removingWhiteBackground(decoded)
         cache.setObject(image, forKey: cacheKey)
         return image
     }
+
+    /// Aperçu d'une photo en cours de choix (détourée comme les autres).
+    static func draft(_ data: Data?) -> UIImage? { image(data, key: "draft") }
 
     static func thumb(for vehicle: Vehicle?) -> UIImage? {
         guard let vehicle else { return nil }
