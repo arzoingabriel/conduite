@@ -44,6 +44,13 @@ struct RoadAnalysis {
     let speeding: [SpeedingRecord]
     /// Part des positions en mouvement rattachées à une route avec confiance.
     let matchedFraction: Double
+    /// Périodes au-dessus de la limitation, séparées en orange (moins de 20 km/h d'excès) et rouge (20 km/h ou plus).
+    var excessSpans: [ExcessSpan] = []
+    /// Secondes en mouvement sur des routes à limitation connue.
+    var limitKnownSeconds: Double = 0
+    /// Secondes au-dessus de la limitation (tolérance de mesure comprise), et part à 20 km/h ou plus au-dessus.
+    var excessSeconds: Double = 0
+    var highExcessSeconds: Double = 0
 }
 
 enum RoadGeometry {
@@ -154,15 +161,28 @@ enum RoadAnalyzer {
                                            limitKmh: r.limit, maxKmh: r.peak, roadName: r.name))
         }
 
+        // Temps au-dessus de la limitation, avec deux niveaux : orange sous 20 km/h d'excès, rouge à partir de 20 km/h.
+        var limitKnown = 0.0, excessTotal = 0.0, excessHigh = 0.0
+        var spans: [ExcessSpan] = []
+        struct SpanRun { var start: Date; var end: Date; var isHigh: Bool; var maxExcess: Double }
+        var spanRun: SpanRun?
+        func closeSpan() {
+            if let r = spanRun {
+                spans.append(ExcessSpan(id: UUID(), start: r.start, end: r.end, isHigh: r.isHigh, maxExcessKmh: r.maxExcess))
+            }
+            spanRun = nil
+        }
+
         for index in 0..<samples.count {
             let s = samples[index]
-            guard s.speedKmh >= 10 else { close(run); run = nil; continue }
+            guard s.speedKmh >= 10 else { close(run); run = nil; closeSpan(); continue }
             movingTotal += 1
             let dt = index > 0 ? min(samples[index].time.timeIntervalSince(samples[index - 1].time), 2.5) : 0
 
             guard let match = bestMatch(at: index, samples: samples, ways: ways) else {
                 // Hors route connue : une courte perte d'appariement ne coupe pas un dépassement en cours.
                 if let r = run, s.time.timeIntervalSince(r.end) > 3 { close(run); run = nil }
+                if let r = spanRun, s.time.timeIntervalSince(r.end) > 3 { closeSpan() }
                 continue
             }
             matched += 1
@@ -175,9 +195,22 @@ enum RoadAnalyzer {
             // Limite incertaine (inconnue, conditionnelle, appariement douteux) : aucun événement.
             guard let limit = match.way.maxspeedKmh, !match.way.hasConditionalLimit,
                   match.distance <= 15, match.headingDifference <= 30 else {
-                close(run); run = nil; continue
+                close(run); run = nil; closeSpan(); continue
             }
+            limitKnown += dt
             if s.speedKmh > limit + tolerance(for: limit) {
+                let excessKmh = s.speedKmh - limit
+                let isHigh = excessKmh >= ExcessSpan.highThresholdKmh
+                excessTotal += dt
+                if isHigh { excessHigh += dt }
+                if var r = spanRun, r.isHigh == isHigh, s.time.timeIntervalSince(r.end) <= 3 {
+                    r.end = s.time
+                    r.maxExcess = max(r.maxExcess, excessKmh)
+                    spanRun = r
+                } else {
+                    closeSpan()
+                    spanRun = SpanRun(start: s.time, end: s.time, isHigh: isHigh, maxExcess: excessKmh)
+                }
                 if var r = run, r.limit == limit, s.time.timeIntervalSince(r.end) <= 3 {
                     r.end = s.time
                     if s.speedKmh > r.peak { r.peak = s.speedKmh; r.peakLat = s.latitude; r.peakLon = s.longitude }
@@ -189,13 +222,17 @@ enum RoadAnalyzer {
                 }
             } else {
                 close(run); run = nil
+                closeSpan()
             }
         }
         close(run)
+        closeSpan()
 
         let ordered = RoadClass.all.compactMap { stats[$0] }
         return RoadAnalysis(roads: ordered, speeding: speeding,
-                            matchedFraction: movingTotal > 0 ? Double(matched) / Double(movingTotal) : 0)
+                            matchedFraction: movingTotal > 0 ? Double(matched) / Double(movingTotal) : 0,
+                            excessSpans: spans, limitKnownSeconds: limitKnown,
+                            excessSeconds: excessTotal, highExcessSeconds: excessHigh)
     }
 }
 

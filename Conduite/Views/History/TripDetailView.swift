@@ -268,16 +268,16 @@ struct TripDetailView: View {
             }
         } else {
             HStack(spacing: 12) {
-                legendItem(.low, "Modérée")
-                legendItem(.mid, "Rapide")
-                legendItem(.high, "Excessive")
+                legendItem(.none, "Dans la limite")
+                legendItem(.moderate, "Excès < 20 km/h")
+                legendItem(.high, "Excès ≥ 20 km/h")
             }
         }
     }
 
-    private func legendItem(_ band: SpeedBand, _ text: String) -> some View {
+    private func legendItem(_ level: ExcessLevel, _ text: String) -> some View {
         HStack(spacing: 5) {
-            Capsule().fill(band.color).frame(width: 16, height: 5)
+            Capsule().fill(level.color).frame(width: 16, height: 5)
             Text(text).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1).fixedSize()
         }
     }
@@ -378,6 +378,15 @@ struct TripDetailView: View {
                 smallFigure("Arrêts", "\(trip.stopCount)")
             }
 
+            if let share = trip.excessShare {
+                HStack {
+                    Text("Excès de vitesse").font(.subheadline).foregroundStyle(Theme.textSecondary)
+                    Spacer()
+                    Text("\(Int((share * 100).rounded())) % du temps")
+                        .font(.subheadline.weight(.medium)).monospacedDigit()
+                        .foregroundStyle(share >= 0.5 ? Theme.bad : (share > 0 ? Theme.warn : Theme.good))
+                }
+            }
             if trip.nightSeconds > 60 {
                 HStack {
                     Text("Conduite de nuit").font(.subheadline).foregroundStyle(Theme.textSecondary)

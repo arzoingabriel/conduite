@@ -29,6 +29,13 @@ struct StatsSummary {
     var duration = 0.0
     var movingDuration = 0.0
     var maxSpeed = 0.0
+    var limitKnownSeconds = 0.0
+    var excessSeconds = 0.0
+
+    /// Part du temps passée au-dessus de la limitation, sur les trajets analysés (nil si trop peu de données).
+    var excessShare: Double? {
+        limitKnownSeconds >= 60 ? min(1, excessSeconds / limitKnownSeconds) : nil
+    }
 
     /// Vitesse moyenne globale (km/h) : distance / durée totale.
     var averageSpeed: Double {
@@ -77,6 +84,8 @@ struct StatsViewModel {
         s.duration = trips.reduce(0) { $0 + $1.duration }
         s.movingDuration = trips.reduce(0) { $0 + $1.movingDuration }
         s.maxSpeed = trips.map(\.maxSpeed).max() ?? 0
+        s.limitKnownSeconds = trips.reduce(0) { $0 + $1.limitKnownSeconds }
+        s.excessSeconds = trips.reduce(0) { $0 + $1.excessSeconds }
         return s
     }
 

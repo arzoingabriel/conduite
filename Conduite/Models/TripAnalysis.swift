@@ -91,6 +91,18 @@ struct ParkingRecord: Codable {
     }
 }
 
+/// Période passée au-dessus de la limitation : orange sous 20 km/h d'excès, rouge à partir de 20 km/h.
+struct ExcessSpan: Codable, Identifiable {
+    /// Seuil entre « excès modéré » (orange) et « excès important » (rouge), en km/h au-dessus de la limitation.
+    static let highThresholdKmh = 20.0
+
+    let id: UUID
+    let start: Date
+    let end: Date
+    let isHigh: Bool
+    let maxExcessKmh: Double
+}
+
 struct TripAnalysis: Codable {
     var stops: [StopRecord] = []
     var gaps: [GapRecord] = []
@@ -109,8 +121,51 @@ struct TripAnalysis: Codable {
     /// Vrai si les limitations ont pu être interrogées pour ce trajet.
     var limitsChecked: Bool = false
     var limitsNote: String?
+    /// Périodes au-dessus de la limitation (carte : orange / rouge).
+    var excessSpans: [ExcessSpan] = []
+    /// Secondes en mouvement sur des routes dont la limitation est connue (dénominateur du pourcentage d'excès).
+    var limitKnownSeconds: Double = 0
+    /// Secondes au-dessus de la limitation (tolérance de mesure comprise), dont celles à 20 km/h ou plus au-dessus.
+    var excessSeconds: Double = 0
+    var highExcessSeconds: Double = 0
 
     static let speedBandLabels = ["< 30", "30–50", "50–90", "90–110", "110–130", "≥ 130"]
+
+    /// Part du temps passée en excès de vitesse (0 à 1), sur les portions où la limitation est connue.
+    /// nil quand la limitation n'est connue que sur trop peu de temps pour que le pourcentage ait un sens.
+    var excessShare: Double? {
+        limitKnownSeconds >= 60 ? min(1, excessSeconds / limitKnownSeconds) : nil
+    }
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case stops, gaps, speedBandSeconds, roads, speeding, parking, nightMeters, nightSeconds, gpsGoodFraction
+        case meanAccuracyMeters, estimatedMeters, limitsChecked, limitsNote
+        case excessSpans, limitKnownSeconds, excessSeconds, highExcessSeconds
+    }
+
+    /// Lecture tolérante : une analyse enregistrée par une version précédente (sans les champs récents) reste lisible.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        stops = try c.decodeIfPresent([StopRecord].self, forKey: .stops) ?? []
+        gaps = try c.decodeIfPresent([GapRecord].self, forKey: .gaps) ?? []
+        speedBandSeconds = try c.decodeIfPresent([Double].self, forKey: .speedBandSeconds) ?? []
+        roads = try c.decodeIfPresent([RoadStat].self, forKey: .roads) ?? []
+        speeding = try c.decodeIfPresent([SpeedingRecord].self, forKey: .speeding) ?? []
+        parking = try c.decodeIfPresent(ParkingRecord.self, forKey: .parking)
+        nightMeters = try c.decodeIfPresent(Double.self, forKey: .nightMeters) ?? 0
+        nightSeconds = try c.decodeIfPresent(Double.self, forKey: .nightSeconds) ?? 0
+        gpsGoodFraction = try c.decodeIfPresent(Double.self, forKey: .gpsGoodFraction) ?? 0
+        meanAccuracyMeters = try c.decodeIfPresent(Double.self, forKey: .meanAccuracyMeters) ?? 0
+        estimatedMeters = try c.decodeIfPresent(Double.self, forKey: .estimatedMeters) ?? 0
+        limitsChecked = try c.decodeIfPresent(Bool.self, forKey: .limitsChecked) ?? false
+        limitsNote = try c.decodeIfPresent(String.self, forKey: .limitsNote)
+        excessSpans = try c.decodeIfPresent([ExcessSpan].self, forKey: .excessSpans) ?? []
+        limitKnownSeconds = try c.decodeIfPresent(Double.self, forKey: .limitKnownSeconds) ?? 0
+        excessSeconds = try c.decodeIfPresent(Double.self, forKey: .excessSeconds) ?? 0
+        highExcessSeconds = try c.decodeIfPresent(Double.self, forKey: .highExcessSeconds) ?? 0
+    }
 }
 
 extension Trip {

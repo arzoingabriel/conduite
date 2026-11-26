@@ -1,8 +1,8 @@
 import SwiftUI
 import MapKit
 
-/// Carte d'un trajet : tracé coloré par vitesse, pertes de signal en pointillés, arrêts, dépassements,
-/// événements, stationnement, et marqueur de la position sélectionnée (graphique, carte ou relecture).
+/// Carte d'un trajet : tracé vert, orange (excès < 20 km/h) ou rouge (excès ≥ 20 km/h), pertes de signal en pointillés,
+/// virages, stationnement, et marqueur de la position sélectionnée (graphique, carte ou relecture).
 struct TripMapView: View {
     let model: TripDetailViewModel
     let selectedTime: Date?
@@ -14,7 +14,7 @@ struct TripMapView: View {
             Map(position: $camera) {
                 ForEach(model.segments) { segment in
                     MapPolyline(coordinates: segment.coordinates)
-                        .stroke(segment.band.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                        .stroke(segment.level.color, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
                 }
                 ForEach(model.gapSegments) { gap in
                     MapPolyline(coordinates: [gap.from, gap.to])
@@ -28,18 +28,6 @@ struct TripMapView: View {
                 }
                 if let parking = model.parkingCoordinate {
                     Marker("Stationnement", systemImage: "parkingsign", coordinate: parking).tint(Theme.accent)
-                }
-                ForEach(model.stopMarks) { stop in
-                    Annotation("", coordinate: stop.coordinate) {
-                        Image(systemName: "octagon.fill").font(.caption2).foregroundStyle(Theme.textSecondary)
-                            .padding(3).background(.white.opacity(0.85), in: Circle())
-                    }
-                }
-                ForEach(model.speedingMarks) { mark in
-                    Annotation("", coordinate: mark.coordinate) {
-                        Image(systemName: "speedometer").font(.caption2.weight(.bold)).foregroundStyle(.white)
-                            .padding(5).background(Theme.bad, in: Circle())
-                    }
                 }
                 ForEach(model.eventMarks) { mark in
                     Annotation(mark.event.type.shortLabel, coordinate: mark.coordinate) {

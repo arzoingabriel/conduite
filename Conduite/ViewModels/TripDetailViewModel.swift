@@ -9,10 +9,23 @@ struct ChartSample: Identifiable {
     let coordinate: CLLocationCoordinate2D
 }
 
+/// Niveau d'excès de vitesse d'un tronçon : vert (aucun), orange (moins de 20 km/h au-dessus), rouge (20 km/h ou plus).
+enum ExcessLevel {
+    case none, moderate, high
+
+    var color: Color {
+        switch self {
+        case .none: return Theme.good
+        case .moderate: return Theme.warn
+        case .high: return Theme.bad
+        }
+    }
+}
+
 struct RouteSegment: Identifiable {
     let id: Int
     let coordinates: [CLLocationCoordinate2D]
-    let band: SpeedBand
+    let level: ExcessLevel
 }
 
 struct EventMark: Identifiable {
@@ -61,8 +74,6 @@ final class TripDetailViewModel {
     private(set) var segments: [RouteSegment] = []
     private(set) var gapSegments: [GapSegment] = []
     private(set) var eventMarks: [EventMark] = []
-    private(set) var stopMarks: [StopMark] = []
-    private(set) var speedingMarks: [SpeedingMark] = []
     private(set) var mapRect: MKMapRect?
     private(set) var startCoordinate: CLLocationCoordinate2D?
     private(set) var endCoordinate: CLLocationCoordinate2D?
@@ -87,7 +98,6 @@ final class TripDetailViewModel {
         }
         startTime = track.first?.time ?? trip.startDate
         endTime = track.last?.time ?? (trip.endDate ?? trip.startDate)
-        let limit = AppSettings.speedLimit
 
         samples = Self.downsample(points, maxCount: 300).enumerated().map { index, p in
             ChartSample(id: index, date: p.timestamp, speed: p.speed, coordinate: p.coordinate)
@@ -96,17 +106,15 @@ final class TripDetailViewModel {
         let route = Self.downsample(points, maxCount: 600)
         startCoordinate = route.first?.coordinate
         endCoordinate = route.last?.coordinate
-        segments = Self.buildSegments(route, limit: limit)
+        segments = Self.buildSegments(route, spans: analysis.excessSpans)
 
         gapSegments = analysis.gaps.map {
             GapSegment(id: $0.id,
                        from: CLLocationCoordinate2D(latitude: $0.fromLatitude, longitude: $0.fromLongitude),
                        to: CLLocationCoordinate2D(latitude: $0.toLatitude, longitude: $0.toLongitude), record: $0)
         }
-        stopMarks = analysis.stops.filter { $0.kind != .parking && $0.duration >= 20 }.map { StopMark(id: $0.id, record: $0) }
-        speedingMarks = analysis.speeding.map { SpeedingMark(id: $0.id, record: $0) }
-
-        eventMarks = trip.sortedEvents.map { event in
+        // Carte épurée : seuls les virages gardent une pastille ronde (le stationnement a son propre repère).
+        eventMarks = trip.sortedEvents.filter { $0.type == .sharpTurn }.map { event in
             let speed = event.type == .speedingPeak ? event.value : (event.speedKmh > 0 ? event.speedKmh : (nearestSample(to: event.timestamp)?.speedKmh ?? 0))
             return EventMark(id: event.id, event: event, coordinate: event.coordinate, speed: speed)
         }
@@ -176,27 +184,38 @@ final class TripDetailViewModel {
         return (0..<maxCount).map { points[Int((Double($0) * step).rounded())] }
     }
 
-    private static func buildSegments(_ route: [LocationPoint], limit: Double) -> [RouteSegment] {
+    /// Niveau d'excès à un instant donné (une marge d'une seconde de chaque côté d'une période).
+    static func level(at date: Date, spans: [ExcessSpan]) -> ExcessLevel {
+        var level = ExcessLevel.none
+        for span in spans where date >= span.start.addingTimeInterval(-1) && date <= span.end.addingTimeInterval(1) {
+            if span.isHigh { return .high }
+            level = .moderate
+        }
+        return level
+    }
+
+    /// Découpe le tracé en tronçons de couleur constante : vert, orange ou rouge selon les périodes d'excès.
+    static func buildSegments(_ route: [LocationPoint], spans: [ExcessSpan]) -> [RouteSegment] {
         var result: [RouteSegment] = []
         var current: [CLLocationCoordinate2D] = []
-        var currentBand: SpeedBand?
+        var currentLevel: ExcessLevel?
 
         for point in route {
-            let band = SpeedBand.from(point.speed, limit: limit)
-            if currentBand == nil { currentBand = band }
-            if band != currentBand {
+            let level = spans.isEmpty ? .none : level(at: point.timestamp, spans: spans)
+            if currentLevel == nil { currentLevel = level }
+            if level != currentLevel {
                 current.append(point.coordinate)
-                if let previousBand = currentBand, current.count > 1 {
-                    result.append(RouteSegment(id: result.count, coordinates: current, band: previousBand))
+                if let previous = currentLevel, current.count > 1 {
+                    result.append(RouteSegment(id: result.count, coordinates: current, level: previous))
                 }
                 current = [point.coordinate]
-                currentBand = band
+                currentLevel = level
             } else {
                 current.append(point.coordinate)
             }
         }
-        if let band = currentBand, current.count > 1 {
-            result.append(RouteSegment(id: result.count, coordinates: current, band: band))
+        if let level = currentLevel, current.count > 1 {
+            result.append(RouteSegment(id: result.count, coordinates: current, level: level))
         }
         return result
     }

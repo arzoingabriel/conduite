@@ -56,6 +56,10 @@ final class Trip {
     /// copiés hors du JSON d'analyse pour que les listes restent rapides.
     var gpsGoodFraction: Double = -1
     var gapCount: Int = 0
+    /// Secondes en mouvement sur des routes à limitation connue, et secondes au-dessus de cette limitation :
+    /// copiés hors du JSON d'analyse pour le bilan (pourcentage d'excès de vitesse).
+    var limitKnownSeconds: Double = 0
+    var excessSeconds: Double = 0
     var name: String = ""
     var isAutoDetected: Bool = false
     var isSynced: Bool = false
@@ -104,6 +108,12 @@ extension Trip {
     }
 
     var eventCount: Int { events?.count ?? 0 }
+
+    /// Part du temps en mouvement passée au-dessus de la limitation (0 à 1), sur les routes à limitation connue.
+    /// nil si les limitations n'ont pas été analysées ou ne couvrent que trop peu de temps.
+    var excessShare: Double? {
+        limitKnownSeconds >= 60 ? min(1, excessSeconds / limitKnownSeconds) : nil
+    }
 
     var displayName: String {
         if !name.isEmpty { return name }

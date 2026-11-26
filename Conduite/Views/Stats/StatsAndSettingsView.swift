@@ -115,7 +115,7 @@ struct StatsAndSettingsView: View {
                 GridRow {
                     figure("Vitesse moyenne", "\(Fmt.speed(s.averageSpeed)) km/h")
                     figure("Hors arrêts", "\(Fmt.speed(s.averageMovingSpeed)) km/h")
-                    Color.clear.frame(height: 1)
+                    figure("Excès de vitesse", s.excessShare.map { "\(Int(($0 * 100).rounded())) %" } ?? "—")
                 }
             }
         }

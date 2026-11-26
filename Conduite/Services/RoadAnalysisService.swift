@@ -25,11 +25,17 @@ enum RoadAnalysisService {
             var analysis = trip.analysis
             analysis.roads = result.roads
             analysis.speeding = result.speeding
+            analysis.excessSpans = result.excessSpans
+            analysis.limitKnownSeconds = result.limitKnownSeconds
+            analysis.excessSeconds = result.excessSeconds
+            analysis.highExcessSeconds = result.highExcessSeconds
             analysis.limitsChecked = true
             analysis.limitsNote = result.matchedFraction < 0.5
                 ? "Couverture cartographique partielle : \(Int((result.matchedFraction * 100).rounded())) % du trajet a pu être rattaché à une route."
                 : nil
             trip.analysis = analysis
+            trip.limitKnownSeconds = result.limitKnownSeconds
+            trip.excessSeconds = result.excessSeconds
             trip.isSynced = false
         } catch let error as URLError where
             [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost].contains(error.code) {
