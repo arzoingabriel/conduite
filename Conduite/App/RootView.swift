@@ -26,7 +26,7 @@ struct RootView: View {
         }
         .task {
             guard showSplash else { return }
-            try? await Task.sleep(nanoseconds: 1_300_000_000)
+            try? await Task.sleep(nanoseconds: 900_000_000)
             withAnimation(.easeInOut(duration: 0.45)) { showSplash = false }
         }
         .preferredColorScheme(AppearanceMode(rawValue: appearance)?.colorScheme)
