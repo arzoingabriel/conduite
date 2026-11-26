@@ -34,8 +34,11 @@ final class RouteSnapshotStore: @unchecked Sendable {
     }
 
     /// Vrai si l'image est quasi uniforme (tuiles absentes) : une vraie imagerie satellite a toujours du relief.
-    static func isBlank(_ image: UIImage) -> Bool {
-        guard let cg = image.cgImage else { return true }
+    static func isBlank(_ image: UIImage) -> Bool { contrast(of: image) < 5 }
+
+    /// Écart-type de la luminance sur 16 x 16 points : ~0 pour une image unie, plusieurs dizaines pour de l'imagerie.
+    static func contrast(of image: UIImage) -> Double {
+        guard let cg = image.cgImage else { return 0 }
         let side = 16
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
@@ -46,13 +49,13 @@ final class RouteSnapshotStore: @unchecked Sendable {
             context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
             return true
         }
-        guard drawn else { return true }
+        guard drawn else { return 0 }
         let lumas = (0..<(side * side)).map {
             0.299 * Double(pixels[$0 * 4]) + 0.587 * Double(pixels[$0 * 4 + 1]) + 0.114 * Double(pixels[$0 * 4 + 2])
         }
         let mean = lumas.reduce(0, +) / Double(lumas.count)
         let variance = lumas.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(lumas.count)
-        return variance.squareRoot() < 5
+        return variance.squareRoot()
     }
 
     /// Clé stable (identique d'un lancement à l'autre) : change si le tracé change, par exemple après une fusion.
@@ -107,7 +110,6 @@ final class RouteSnapshotStore: @unchecked Sendable {
         guard let image = result else { return nil }
         memory.setObject(image, forKey: key as NSString)
         if let png = image.pngData() { try? png.write(to: file, options: .atomic) }
-        Self.record("Cartes affichées")
         return image
     }
 
@@ -147,19 +149,24 @@ final class RouteSnapshotStore: @unchecked Sendable {
         }
         guard let snapshot else { return nil }
         // Sans réseau, Plans renvoie parfois une vignette unie « sans données » : on ne la garde pas (ni en mémoire, ni sur disque).
-        guard !Self.isBlank(snapshot.image) else {
-            Self.record("Fonds de carte vides : connexion requise")
+        let contrast = Self.contrast(of: snapshot.image)
+        guard contrast >= 5 else {
+            Self.record("Fonds de carte vides (contraste \(Int(contrast))) : connexion requise ?")
             return nil
         }
+        Self.record("Carte reçue (contraste \(Int(contrast)))")
 
         let size = snapshot.image.size
         let base = min(size.width, size.height)
         let renderer = UIGraphicsImageRenderer(size: size, format: {
             let format = UIGraphicsImageRendererFormat()
             format.scale = snapshot.image.scale
+            format.opaque = true
             return format
         }())
         return renderer.image { context in
+            UIColor.black.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
             snapshot.image.draw(at: .zero)
             // Léger voile sombre : le tracé blanc ressort sur n'importe quelle imagerie.
             UIColor.black.withAlphaComponent(0.22).setFill()
@@ -231,7 +238,8 @@ struct RouteMapBanner: View {
     var body: some View {
         ZStack {
             Theme.cardStrong
-            RouteGlyph(path: path, size: min(width, height) * 0.62)
+            // La silhouette n'est qu'un repli : dès que la carte est là, elle disparaît (jamais deux tracés superposés).
+            if map == nil { RouteGlyph(path: path, size: min(width, height) * 0.62) }
             if let map {
                 Image(uiImage: map)
                     .resizable()
