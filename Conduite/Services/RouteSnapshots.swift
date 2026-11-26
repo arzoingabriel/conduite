@@ -190,7 +190,7 @@ struct RouteMapBanner: View {
         .clipped()
         // Fondu vers la carte de la ligne : l'image se dissout dans le fond, sans bord net.
         .overlay {
-            LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: Theme.card, location: 1)],
+            LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: Theme.card, location: 1)],
                            startPoint: .leading, endPoint: .trailing)
         }
         .task(id: RouteSnapshotStore.cacheKey(id: id, path: path, size: requestedSize, scale: displayScale)) {
