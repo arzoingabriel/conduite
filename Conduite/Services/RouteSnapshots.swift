@@ -2,6 +2,7 @@ import Foundation
 import MapKit
 import UIKit
 import SwiftUI
+import os
 
 /// Vignette satellite d'un trajet : la vraie carte (Apple Plans) cadrée sur le tracé, avec le tracé dessiné dessus.
 /// Générée une seule fois par trajet puis gardée sur le disque : la liste reste instantanée et fonctionne hors connexion
@@ -67,6 +68,8 @@ final class RouteSnapshotStore: @unchecked Sendable {
 
     // MARK: Accès
 
+    private let inFlight = OSAllocatedUnfairLock<[String: Task<UIImage?, Never>]>(initialState: [:])
+
     func image(id: UUID, path: [GeoPoint], size: CGSize, scale: CGFloat) async -> UIImage? {
         guard path.count > 1 else { return nil }
         let key = Self.cacheKey(id: id, path: path, size: size, scale: scale)
@@ -78,12 +81,47 @@ final class RouteSnapshotStore: @unchecked Sendable {
             return image
         }
 
+        // Le rendu vit sa propre vie : faire défiler la liste (qui annule les tâches des lignes) ne l'interrompt pas,
+        // et deux lignes identiques partagent le même travail.
+        let task: Task<UIImage?, Never> = inFlight.withLock { running in
+            if let existing = running[key] { return existing }
+            let created = Task<UIImage?, Never> { [self] in
+                let result = await produce(key: key, file: file, path: path, size: size, scale: scale)
+                inFlight.withLock { $0[key] = nil }
+                return result
+            }
+            running[key] = created
+            return created
+        }
+        return await task.value
+    }
+
+    private func produce(key: String, file: URL, path: [GeoPoint], size: CGSize, scale: CGFloat) async -> UIImage? {
         await limiter.acquire()
-        defer { Task { await limiter.release() } }
-        guard !Task.isCancelled, let image = await render(path: path, size: size, scale: scale) else { return nil }
+        var result: UIImage?
+        for attempt in 0..<2 where result == nil {
+            if attempt > 0 { try? await Task.sleep(nanoseconds: 1_500_000_000) }
+            result = await render(path: path, size: size, scale: scale)
+        }
+        await limiter.release()
+        guard let image = result else { return nil }
         memory.setObject(image, forKey: key as NSString)
         if let png = image.pngData() { try? png.write(to: file, options: .atomic) }
+        Self.record("Cartes affichées")
         return image
+    }
+
+    // MARK: Diagnostic (affiché dans Profil > À propos)
+
+    private static let statusKey = "routeSnapshotStatus"
+
+    static func record(_ message: String) {
+        let stamp = Date().formatted(date: .omitted, time: .shortened)
+        UserDefaults.standard.set("\(message) (\(stamp))", forKey: statusKey)
+    }
+
+    static var statusText: String {
+        UserDefaults.standard.string(forKey: statusKey) ?? "Pas encore générées"
     }
 
     // MARK: Rendu
@@ -97,10 +135,22 @@ final class RouteSnapshotStore: @unchecked Sendable {
         options.mapType = .satellite
         options.pointOfInterestFilter = .excludingAll
         options.showsBuildings = false
-        let snapshotter = MKMapSnapshotter(options: options)
-        guard let snapshot = try? await snapshotter.start() else { return nil }
+
+        let snapshot: MKMapSnapshotter.Snapshot? = await withCheckedContinuation { continuation in
+            let snapshotter = MKMapSnapshotter(options: options)
+            snapshotter.start(with: .main) { snapshot, error in
+                if let error { Self.record("Plans : \(error.localizedDescription)") }
+                else if snapshot == nil { Self.record("Plans n'a rien renvoyé") }
+                continuation.resume(returning: snapshot)
+                withExtendedLifetime(snapshotter) {}
+            }
+        }
+        guard let snapshot else { return nil }
         // Sans réseau, Plans renvoie parfois une vignette unie « sans données » : on ne la garde pas (ni en mémoire, ni sur disque).
-        guard !Self.isBlank(snapshot.image) else { return nil }
+        guard !Self.isBlank(snapshot.image) else {
+            Self.record("Fonds de carte vides : connexion requise")
+            return nil
+        }
 
         let size = snapshot.image.size
         let base = min(size.width, size.height)

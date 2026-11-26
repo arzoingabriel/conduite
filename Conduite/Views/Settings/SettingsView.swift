@@ -412,6 +412,10 @@ struct SettingsView: View {
     private var aboutSection: some View {
         Section {
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Cartes des trajets")
+                Text(RouteSnapshotStore.statusText).font(.footnote).foregroundStyle(Theme.textSecondary)
+            }
             #if ICLOUD
             LabeledContent("Sauvegarde iCloud", value: "Activée")
             #else
