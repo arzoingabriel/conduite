@@ -118,6 +118,7 @@ struct TripHistoryView: View {
     @State private var filter: DriverFilter = .all
     @State private var nightOnly = false
     @State private var search = ""
+    @State private var path = NavigationPath()
 
     private var filtered: [Trip] {
         trips.filter { trip in
@@ -137,13 +138,24 @@ struct TripHistoryView: View {
         }
     }
 
+    /// Ouvre directement le trajet demandé par une notification.
+    private func openPendingTrip() {
+        guard let id = AppRouter.shared.take({ (route: AppRoute) -> UUID? in
+            if case .trip(let id) = route { return id } else { return nil }
+        }) else { return }
+        if let trip = trips.first(where: { $0.id == id }) {
+            path = NavigationPath()
+            path.append(trip)
+        }
+    }
+
     private var sections: [(day: Date, trips: [Trip])] {
         let grouped = Dictionary(grouping: filtered) { Calendar.current.startOfDay(for: $0.startDate) }
         return grouped.keys.sorted(by: >).map { (day: $0, trips: grouped[$0] ?? []) }
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if filtered.isEmpty {
                     emptyState
@@ -184,6 +196,8 @@ struct TripHistoryView: View {
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Trajets")
             .navigationDestination(for: Trip.self) { TripDetailView(trip: $0) }
+            .onAppear(perform: openPendingTrip)
+            .onChange(of: AppRouter.shared.pending) { _, _ in openPendingTrip() }
             .searchable(text: $search, prompt: "Lieu, véhicule, nom")
             .toolbar {
                 ToolbarItem(placement: .principal) {

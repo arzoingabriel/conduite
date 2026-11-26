@@ -338,7 +338,7 @@ struct TripDetailView: View {
                 Button { replay.toggle() } label: {
                     Image(systemName: replay.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(width: 38, height: 38)
                         .background(Theme.accent, in: Circle())
                 }

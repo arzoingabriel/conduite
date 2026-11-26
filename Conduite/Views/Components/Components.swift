@@ -169,7 +169,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(.white)
+            .foregroundStyle(color == Theme.accent ? Theme.onAccent : Color.white)
             .frame(maxWidth: .infinity, minHeight: 54)
             .background(color, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .opacity(configuration.isPressed ? 0.8 : 1)

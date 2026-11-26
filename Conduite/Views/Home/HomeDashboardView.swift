@@ -292,7 +292,7 @@ struct HomeDashboardView: View {
             }
             Chart(model.lastSevenDays) { day in
                 BarMark(x: .value("Jour", day.label), y: .value("km", day.kilometers), width: .fixed(18))
-                    .foregroundStyle(day.isToday ? Theme.accent : Theme.textSecondary.opacity(0.22))
+                    .foregroundStyle(day.isToday ? Theme.signal : Theme.textSecondary.opacity(0.22))
                     .cornerRadius(5)
             }
             .chartYAxis(.hidden)

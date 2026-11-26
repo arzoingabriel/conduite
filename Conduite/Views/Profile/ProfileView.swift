@@ -13,13 +13,14 @@ struct ProfileView: View {
     @AppStorage(SettingsKey.speedLimit) private var speedLimit = 130.0
     @AppStorage(SettingsKey.roadAnalysis) private var roadAnalysis = true
     @AppStorage(SettingsKey.serverURL) private var serverURL = ""
+    @State private var path: [SettingsSection] = []
 
     private var driverKm: Double {
         trips.filter { $0.isDriver }.reduce(0) { $0 + $1.distance } / 1000
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 18) {
                     header
@@ -43,6 +44,17 @@ struct ProfileView: View {
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Profil")
+            .navigationDestination(for: SettingsSection.self) { SettingsView(only: $0) }
+            .onAppear(perform: openPendingSection)
+            .onChange(of: AppRouter.shared.pending) { _, _ in openPendingSection() }
+        }
+    }
+
+    private func openPendingSection() {
+        if let section = AppRouter.shared.take({ (route: AppRoute) -> SettingsSection? in
+            if case .settings(let section) = route { return section } else { return nil }
+        }) {
+            path = [section]
         }
     }
 
@@ -79,9 +91,7 @@ struct ProfileView: View {
             }
             VStack(spacing: 0) {
                 ForEach(Array(sections.enumerated()), id: \.element) { index, section in
-                    NavigationLink {
-                        SettingsView(only: section)
-                    } label: {
+                    NavigationLink(value: section) {
                         row(section)
                     }
                     .buttonStyle(.plain)

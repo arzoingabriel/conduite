@@ -36,6 +36,8 @@ struct StatsAndSettingsView: View {
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Bilan")
+            .onAppear(perform: openPendingPeriod)
+            .onChange(of: AppRouter.shared.pending) { _, _ in openPendingPeriod() }
             .toolbar {
                 if vehicles.count > 1 {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -50,6 +52,15 @@ struct StatsAndSettingsView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Un bilan hebdomadaire ou mensuel touché dans une notification ouvre la bonne période.
+    private func openPendingPeriod() {
+        if let wanted = AppRouter.shared.take({ (route: AppRoute) -> StatsPeriod? in
+            if case .stats(let period) = route { return period } else { return nil }
+        }) {
+            period = wanted
         }
     }
 
@@ -212,7 +223,7 @@ struct StatsAndSettingsView: View {
             }
             Chart(buckets) { bucket in
                 BarMark(x: .value("Semaine", bucket.id, unit: .weekOfYear), y: .value("km", bucket.kilometers), width: .ratio(0.5))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(bucket.id == buckets.last?.id ? Theme.signal : Theme.textSecondary.opacity(0.28))
                     .cornerRadius(5)
             }
             .chartYAxis {

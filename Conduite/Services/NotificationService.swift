@@ -114,7 +114,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
                                                          distanceMeters: trip.distance,
                                                          maxSpeedKmh: trip.maxSpeed)
         content.categoryIdentifier = categoryId
-        content.userInfo = ["tripID": trip.id.uuidString]
+        content.userInfo = ["tripID": trip.id.uuidString, "route": AppRoute.trip(trip.id).rawValue]
         content.sound = nil
         let request = UNNotificationRequest(identifier: "trip." + trip.id.uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
@@ -138,7 +138,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         if let target = NotificationSchedule.nextWeeklySummary(after: now, calendar: calendar),
            let week = calendar.dateInterval(of: .weekOfYear, for: target),
            trips.contains(where: { week.contains($0.startDate) }) {
-            schedule(id: weeklyId, title: NotificationText.weeklyTitle, body: NotificationText.weeklyBody, at: target)
+            schedule(id: weeklyId, title: NotificationText.weeklyTitle, body: NotificationText.weeklyBody, at: target, route: .stats(.week))
         } else {
             center.removePendingNotificationRequests(withIdentifiers: [weeklyId])
         }
@@ -147,17 +147,18 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         if let target = NotificationSchedule.nextMonthlySummary(after: now, calendar: calendar),
            let month = calendar.dateInterval(of: .month, for: target),
            trips.contains(where: { month.contains($0.startDate) }) {
-            schedule(id: monthlyId, title: NotificationText.monthlyTitle, body: NotificationText.monthlyBody, at: target)
+            schedule(id: monthlyId, title: NotificationText.monthlyTitle, body: NotificationText.monthlyBody, at: target, route: .stats(.month))
         } else {
             center.removePendingNotificationRequests(withIdentifiers: [monthlyId])
         }
     }
 
-    private func schedule(id: String, title: String, body: String, at date: Date) {
+    private func schedule(id: String, title: String, body: String, at date: Date, route: AppRoute) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = nil
+        content.userInfo = ["route": route.rawValue]
         let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
@@ -180,6 +181,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         content.title = NotificationText.recordTitle
         content.body = NotificationText.recordBody(speedKmh: trip.maxSpeed, seconds: trip.maxSpeedHoldSeconds)
         content.sound = nil
+        content.userInfo = ["route": AppRoute.trip(trip.id).rawValue]
         // Identifiant lié au trajet : un même événement ne peut pas être notifié deux fois.
         let request = UNNotificationRequest(identifier: "record." + trip.id.uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
@@ -203,8 +205,19 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         let content = UNMutableNotificationContent()
         content.title = NotificationText.locationTitle
         content.body = NotificationText.locationBody
+        content.userInfo = ["route": AppRoute.settings(.detection).rawValue]
         let request = UNNotificationRequest(identifier: "location.lost", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
+    }
+
+    /// Destination des notifications de test : celle de la vraie notification équivalente (le trajet d'exemple n'existe pas).
+    static func testRoute(for id: String) -> AppRoute {
+        switch id {
+        case "test.weekly": return .stats(.week)
+        case "test.monthly": return .stats(.month)
+        case "test.location": return .settings(.detection)
+        default: return .home
+        }
     }
 
     // MARK: Test des notifications (action explicite depuis les réglages)
@@ -240,6 +253,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             content.body = item.body
             content.sound = .default
             if item.id == "test.trip" { content.categoryIdentifier = categoryId }
+            content.userInfo = ["route": Self.testRoute(for: item.id).rawValue]
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay + Double(index) * 4, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: item.id, content: content, trigger: trigger))
         }
@@ -255,8 +269,15 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 didReceive response: UNNotificationResponse) async {
+        let info = response.notification.request.content.userInfo
+        // Toucher la notification (ou la faire glisser) : on ouvre directement l'écran concerné.
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let raw = info["route"] as? String, let route = AppRoute(rawValue: raw) {
+            await MainActor.run { AppRouter.shared.open(route) }
+            return
+        }
         guard response.actionIdentifier == passengerActionId,
-              let idString = response.notification.request.content.userInfo["tripID"] as? String,
+              let idString = info["tripID"] as? String,
               let id = UUID(uuidString: idString) else { return }
         await MainActor.run {
             guard let context else { return }

@@ -22,8 +22,12 @@ extension Color {
 }
 
 enum Theme {
-    /// Rouge du logo : une seule couleur d'accent, réservée à ce qui est interactif ou « aujourd'hui ». L'alerte (bad) reste plus sombre pour ne pas se confondre.
-    static let accent = Color(light: 0xD92B22, dark: 0xFF6259)
+    /// Encre : l'accent est neutre (noir en clair, blanc en sombre). La couleur reste rare et porte du sens.
+    static let accent = Color(light: 0x111113, dark: 0xF2F2F4)
+    /// Texte posé sur un aplat d'accent (blanc sur noir en clair, noir sur blanc en sombre).
+    static let onAccent = Color(light: 0xFFFFFF, dark: 0x111113)
+    /// Rouge du logo : un seul détail, le jour courant des graphiques.
+    static let signal = Color(light: 0xD92B22, dark: 0xFF6259)
     static let good = Color(light: 0x1E7A4C, dark: 0x5BD398)
     static let warn = Color(light: 0xB45309, dark: 0xF2B24C)
     static let bad = Color(light: 0x9E1C16, dark: 0xF07878)

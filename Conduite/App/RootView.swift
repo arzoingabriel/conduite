@@ -4,6 +4,7 @@ struct RootView: View {
     @AppStorage(SettingsKey.didOnboard) private var didOnboard = false
     @AppStorage(SettingsKey.appearance) private var appearance = AppearanceMode.system.rawValue
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showSplash = UserDefaults.standard.string(forKey: "gallery") == nil
     @Environment(TelemetryManager.self) private var telemetry
     @Environment(LocalSyncService.self) private var sync
 
@@ -18,6 +19,16 @@ struct RootView: View {
             }
         }
         .tint(Theme.accent)
+        .overlay {
+            if showSplash {
+                SplashView().transition(.opacity)
+            }
+        }
+        .task {
+            guard showSplash else { return }
+            try? await Task.sleep(nanoseconds: 1_300_000_000)
+            withAnimation(.easeInOut(duration: 0.45)) { showSplash = false }
+        }
         .preferredColorScheme(AppearanceMode(rawValue: appearance)?.colorScheme)
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
@@ -33,6 +44,7 @@ struct RootView: View {
 struct MainTabView: View {
     @Environment(TelemetryManager.self) private var telemetry
     @State private var selection = UserDefaults.standard.integer(forKey: "startTab")
+    private var router = AppRouter.shared
 
     var body: some View {
         TabView(selection: $selection) {
@@ -49,9 +61,18 @@ struct MainTabView: View {
                 .tabItem { Label("Profil", systemImage: "person") }
                 .tag(3)
         }
+        // Une notification touchée dépose une destination : on bascule sur l'onglet qui la porte.
+        .onChange(of: router.pending) { _, _ in applyRoute() }
+        .onAppear { applyRoute() }
         // Dès qu'un trajet démarre (automatiquement ou non), on revient sur l'écran de conduite.
         .onChange(of: telemetry.state) { _, state in
             if state == .recording { selection = 0 }
         }
+    }
+
+    private func applyRoute() {
+        guard let route = router.pending else { return }
+        selection = route.tab
+        if route == .home { router.pending = nil }
     }
 }
