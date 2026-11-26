@@ -3,10 +3,12 @@ import SwiftData
 
 struct TripRow: View {
     let trip: Trip
+    /// Icônes des lieux enregistrés (Domicile, Travail…) : affichées à la place des repères génériques.
+    var placeIcons: [UUID: String] = [:]
     @Environment(LocalSyncService.self) private var sync
 
-    private static let height: CGFloat = 104
-    private static let mapWidth: CGFloat = 108
+    private static let height: CGFloat = 108
+    private static let mapWidth: CGFloat = 116
 
     /// Étiquette utile seulement (mode, GPS dégradé, envoi en attente) : une seule, la plus importante.
     private var tag: (text: String, color: Color)? {
@@ -27,9 +29,9 @@ struct TripRow: View {
                     .frame(maxHeight: .infinity, alignment: .center)
                 Rectangle().fill(Theme.hairline).frame(height: 0.5)
                 metrics
-                    .frame(height: 38)
+                    .frame(height: 40)
             }
-            .padding(.leading, 4)
+            .padding(.leading, 2)
             .padding(.trailing, 14)
         }
         .frame(height: Self.height)
@@ -40,35 +42,55 @@ struct TripRow: View {
         .contentShape(Rectangle())
     }
 
-    /// Départ et arrivée reliés par un pointillé, l'heure de départ (ou l'étiquette utile) à droite.
+    // MARK: Départ → arrivée
+
+    private func marker(placeID: UUID?, fallback: String, isStart: Bool) -> some View {
+        Group {
+            if let placeID, let icon = placeIcons[placeID] {
+                Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.primary)
+            } else if isStart {
+                Circle().stroke(Theme.textSecondary, lineWidth: 1.6).frame(width: 8, height: 8)
+            } else {
+                Image(systemName: fallback).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .frame(width: 16, height: 16)
+    }
+
     private var routeBlock: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 10) {
             if let route = trip.routeNames {
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(spacing: 2) {
-                        Circle().stroke(Theme.textSecondary, lineWidth: 1.5).frame(width: 8, height: 8)
-                        VStack(spacing: 2) { ForEach(0..<2, id: \.self) { _ in Circle().fill(Theme.textSecondary.opacity(0.5)).frame(width: 2, height: 2) } }
-                        Image(systemName: "mappin").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.textSecondary)
+                VStack(spacing: 2) {
+                    marker(placeID: trip.startPlaceID, fallback: "circle", isStart: true)
+                    VStack(spacing: 2.5) {
+                        ForEach(0..<2, id: \.self) { _ in Circle().fill(Theme.textSecondary.opacity(0.45)).frame(width: 2, height: 2) }
                     }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(route.from).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text(route.to).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    }
+                    marker(placeID: trip.endPlaceID, fallback: "mappin", isStart: false)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(route.from).font(.system(.body).weight(.semibold)).lineLimit(1)
+                    Text(route.to).font(.system(.body).weight(.semibold)).lineLimit(1)
                 }
             } else {
-                Text(trip.displayName).font(.subheadline.weight(.semibold)).lineLimit(2)
+                Text(trip.displayName).font(.system(.body).weight(.semibold)).lineLimit(2)
             }
             Spacer(minLength: 4)
-            if let tag {
-                PillLabel(text: tag.text, color: tag.color)
-            } else {
-                Text(Fmt.time(trip.startDate)).font(.caption).foregroundStyle(Theme.textSecondary).monospacedDigit()
+            VStack(alignment: .trailing, spacing: 4) {
+                if let tag {
+                    PillLabel(text: tag.text, color: tag.color)
+                } else {
+                    Text(Fmt.time(trip.startDate)).font(.footnote.weight(.medium)).foregroundStyle(Theme.textSecondary).monospacedDigit()
+                    Text(Fmt.duration(trip.duration)).font(.caption).foregroundStyle(Theme.textSecondary.opacity(0.8)).monospacedDigit()
+                }
             }
+            .fixedSize()
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.textSecondary.opacity(0.6))
+                .foregroundStyle(Theme.textSecondary.opacity(0.55))
         }
     }
+
+    // MARK: Chiffres
 
     private var metrics: some View {
         HStack(spacing: 12) {
@@ -116,6 +138,11 @@ struct TripHistoryView: View {
     @State private var nightOnly = false
     @State private var search = ""
     @State private var path = NavigationPath()
+    @Query private var places: [SavedPlace]
+
+    private var placeIcons: [UUID: String] {
+        Dictionary(places.map { ($0.id, $0.icon) }, uniquingKeysWith: { first, _ in first })
+    }
 
     private var filtered: [Trip] {
         trips.filter { trip in
@@ -161,7 +188,7 @@ struct TripHistoryView: View {
                         ForEach(sections, id: \.day) { section in
                             Section {
                                 ForEach(section.trips) { trip in
-                                    TripRow(trip: trip)
+                                    TripRow(trip: trip, placeIcons: placeIcons)
                                         .overlay { NavigationLink(value: trip) { EmptyView() }.opacity(0) }
                                     .listRowBackground(Color.clear)
                                     .listRowSeparator(.hidden)
@@ -184,7 +211,16 @@ struct TripHistoryView: View {
                                     }
                                 }
                             } header: {
-                                Text(Fmt.dayTitle(section.day))
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(Fmt.dayTitle(section.day)).font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    let km = section.trips.reduce(0) { $0 + $1.distance }
+                                    Text("\(section.trips.count) trajet\(section.trips.count > 1 ? "s" : "") · \(Fmt.km(km))")
+                                        .font(.footnote).foregroundStyle(Theme.textSecondary).monospacedDigit()
+                                }
+                                .foregroundStyle(Color.primary)
+                                .textCase(nil)
+                                .padding(.horizontal, 2)
                             }
                         }
                     }

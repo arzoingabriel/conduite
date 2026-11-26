@@ -62,7 +62,7 @@ final class RouteSnapshotStore: @unchecked Sendable {
                 hash = (hash ^ UInt64(bitPattern: Int64(value))) &* 1_099_511_628_211
             }
         }
-        return "\(id.uuidString)-\(String(hash, radix: 16))-\(Int(size.width))x\(Int(size.height))@\(Int(scale))"
+        return "v2-\(id.uuidString)-\(String(hash, radix: 16))-\(Int(size.width))x\(Int(size.height))@\(Int(scale))"
     }
 
     // MARK: Accès
@@ -122,6 +122,9 @@ final class RouteSnapshotStore: @unchecked Sendable {
             line.lineCapStyle = .round
             line.lineJoinStyle = .round
 
+            UIColor.white.withAlphaComponent(0.16).setStroke()
+            line.lineWidth = base * 0.10
+            line.stroke()
             UIColor.black.withAlphaComponent(0.35).setStroke()
             line.lineWidth = base * 0.055
             line.stroke()
