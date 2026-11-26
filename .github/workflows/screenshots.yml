@@ -40,6 +40,10 @@ jobs:
             sleep 7
             xcrun simctl io "$UDID" screenshot "captures/$1.png"
           }
+          xcrun simctl terminate "$UDID" com.gabriel.conduite || true
+          xcrun simctl launch "$UDID" com.gabriel.conduite $LANGARGS -startTab 0
+          sleep 1.2
+          xcrun simctl io "$UDID" screenshot "captures/splash.png"
           for TAB in 0 1 2 3; do shoot "onglet-$TAB" -startTab $TAB; done
           xcrun simctl ui "$UDID" appearance dark
           for TAB in 0 1 3; do shoot "sombre-$TAB" -startTab $TAB; done
