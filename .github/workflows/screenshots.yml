@@ -2,14 +2,24 @@ name: Captures d'écran
 
 # Compile l'app pour le simulateur, la lance avec des données fictives et photographie chaque écran.
 # Permet de voir l'interface sans iPhone ni Mac : télécharger l'artefact « captures ».
+#
+# ATTENTION AU QUOTA : une minute sur un Mac compte pour 10 minutes de quota GitHub Actions.
+# Ce workflow ne se lance donc plus à chaque push : seulement si le message du commit contient « [captures] »,
+# ou à la main (workflow_dispatch).
 on:
   workflow_dispatch:
   push:
     branches: [feat/app-conduite-ios]
 
+concurrency:
+  group: captures
+  cancel-in-progress: true
+
 jobs:
   captures:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[captures]')
     runs-on: macos-15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen

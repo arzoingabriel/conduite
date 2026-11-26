@@ -7,9 +7,15 @@ on:
   push:
     branches: [main]
 
+# Quota : une minute sur Mac compte pour 10 minutes de quota GitHub Actions. Lancer à la main, rarement.
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: macos-15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
@@ -33,6 +39,7 @@ jobs:
 
   build:
     runs-on: macos-15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
