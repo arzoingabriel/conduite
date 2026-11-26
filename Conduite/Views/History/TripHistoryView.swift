@@ -3,92 +3,89 @@ import SwiftData
 
 struct TripRow: View {
     let trip: Trip
-    /// Chevron dessiné par la ligne elle-même (hors des listes, qui l'ajoutent seules).
-    var showsChevron = false
     @Environment(LocalSyncService.self) private var sync
 
-    /// Étiquettes utiles seulement : mode, nuit, GPS dégradé, envoi en attente (deux au maximum).
-    private var tags: [(text: String, color: Color)] {
-        var result: [(text: String, color: Color)] = []
-        if trip.transport == .transit {
-            result.append(("Transport", Theme.textSecondary))
-        } else if !trip.isDriver {
-            result.append(("Passager", Theme.textSecondary))
-        }
-        if trip.hasPoorGPS { result.append(("GPS faible", Theme.warn)) }
-        if sync.isEnabled && !trip.isSynced { result.append(("En attente", Theme.warn)) }
-        return Array(result.prefix(2))
+    private static let height: CGFloat = 104
+    private static let mapWidth: CGFloat = 108
+
+    /// Étiquette utile seulement (mode, GPS dégradé, envoi en attente) : une seule, la plus importante.
+    private var tag: (text: String, color: Color)? {
+        if trip.transport == .transit { return ("Transport", Theme.textSecondary) }
+        if !trip.isDriver { return ("Passager", Theme.textSecondary) }
+        if trip.hasPoorGPS { return ("GPS faible", Theme.warn) }
+        if sync.isEnabled && !trip.isSynced { return ("En attente", Theme.warn) }
+        return nil
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            RouteThumbnail(id: trip.id, path: TripAnalyzer.decodePath(trip.routePathJSON), size: 56)
-            VStack(alignment: .leading, spacing: 5) {
-                routeTitle
-                Text("\(Fmt.time(trip.startDate)) · \(Fmt.duration(trip.duration))")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(1)
-                if !tags.isEmpty {
-                    // Si deux étiquettes ne tiennent pas côte à côte, seule la plus utile reste : jamais de retour à la ligne.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) {
-                            ForEach(tags, id: \.text) { PillLabel(text: $0.text, color: $0.color) }
-                        }
-                        PillLabel(text: tags[0].text, color: tags[0].color)
-                    }
-                    .padding(.top, 2)
-                }
-            }
-            .layoutPriority(1)
+        HStack(spacing: 0) {
+            RouteMapBanner(id: trip.id, path: TripAnalyzer.decodePath(trip.routePathJSON),
+                           width: Self.mapWidth, height: Self.height)
 
-            Spacer(minLength: 6)
-
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(Fmt.km(trip.distance))
-                    .font(.system(.body).weight(.semibold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                Text("max \(Fmt.speed(trip.maxSpeed)) km/h")
-                    .font(.caption)
-                    .foregroundStyle(Theme.textSecondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                routeBlock
+                    .frame(maxHeight: .infinity, alignment: .center)
+                Rectangle().fill(Theme.hairline).frame(height: 0.5)
+                metrics
+                    .frame(height: 38)
             }
-            .fixedSize(horizontal: true, vertical: false)
-
-            if showsChevron {
-                Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.textSecondary.opacity(0.6))
-            }
+            .padding(.leading, 4)
+            .padding(.trailing, 14)
         }
-        .padding(.vertical, 4)
+        .frame(height: Self.height)
+        .frame(maxWidth: .infinity)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
         .contentShape(Rectangle())
     }
 
-    /// Départ puis arrivée sur deux lignes nettes, jamais coupées au milieu ; un nom simple sinon.
-    @ViewBuilder
-    private var routeTitle: some View {
-        if let route = trip.routeNames {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(route.from)
-                    .font(.system(.body).weight(.semibold))
-                    .lineLimit(1)
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.turn.down.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.textSecondary)
-                    Text(route.to)
-                        .font(.system(.body).weight(.medium))
-                        .lineLimit(1)
+    /// Départ et arrivée reliés par un pointillé, l'heure de départ (ou l'étiquette utile) à droite.
+    private var routeBlock: some View {
+        HStack(alignment: .center, spacing: 12) {
+            if let route = trip.routeNames {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(spacing: 2) {
+                        Circle().stroke(Theme.textSecondary, lineWidth: 1.5).frame(width: 8, height: 8)
+                        VStack(spacing: 2) { ForEach(0..<2, id: \.self) { _ in Circle().fill(Theme.textSecondary.opacity(0.5)).frame(width: 2, height: 2) } }
+                        Image(systemName: "mappin").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.textSecondary)
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(route.from).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(route.to).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    }
                 }
+            } else {
+                Text(trip.displayName).font(.subheadline.weight(.semibold)).lineLimit(2)
             }
-        } else {
-            Text(trip.displayName)
-                .font(.system(.body).weight(.semibold))
-                .lineLimit(2)
+            Spacer(minLength: 4)
+            if let tag {
+                PillLabel(text: tag.text, color: tag.color)
+            } else {
+                Text(Fmt.time(trip.startDate)).font(.caption).foregroundStyle(Theme.textSecondary).monospacedDigit()
+            }
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary.opacity(0.6))
         }
+    }
+
+    private var metrics: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.left.arrow.right").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.textSecondary)
+                Text(Fmt.km(trip.distance)).font(.subheadline.weight(.semibold)).monospacedDigit()
+            }
+            Rectangle().fill(Theme.hairline).frame(width: 0.5, height: 18)
+            HStack(spacing: 6) {
+                Image(systemName: "speedometer").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.textSecondary)
+                Text("Vmax").font(.caption).foregroundStyle(Theme.textSecondary)
+                Text("\(Fmt.speed(trip.maxSpeed)) km/h").font(.subheadline.weight(.semibold)).monospacedDigit()
+            }
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
     }
 }
 
@@ -164,10 +161,11 @@ struct TripHistoryView: View {
                         ForEach(sections, id: \.day) { section in
                             Section {
                                 ForEach(section.trips) { trip in
-                                    NavigationLink(value: trip) {
-                                        TripRow(trip: trip)
-                                    }
-                                    .listRowBackground(Theme.card)
+                                    TripRow(trip: trip)
+                                        .overlay { NavigationLink(value: trip) { EmptyView() }.opacity(0) }
+                                    .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
+                                    .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
                                     .swipeActions(edge: .trailing) {
                                         Button(role: .destructive) {
                                             TripActions.delete(trip, context: context)
@@ -190,6 +188,7 @@ struct TripHistoryView: View {
                             }
                         }
                     }
+                    .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                 }
             }

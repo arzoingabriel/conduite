@@ -55,21 +55,21 @@ final class RouteSnapshotStore: @unchecked Sendable {
     }
 
     /// Clé stable (identique d'un lancement à l'autre) : change si le tracé change, par exemple après une fusion.
-    static func cacheKey(id: UUID, path: [GeoPoint], side: CGFloat, scale: CGFloat) -> String {
+    static func cacheKey(id: UUID, path: [GeoPoint], size: CGSize, scale: CGFloat) -> String {
         var hash: UInt64 = 14_695_981_039_346_656_037
         for point in path {
             for value in [Int((point.latitude * 100_000).rounded()), Int((point.longitude * 100_000).rounded())] {
                 hash = (hash ^ UInt64(bitPattern: Int64(value))) &* 1_099_511_628_211
             }
         }
-        return "\(id.uuidString)-\(String(hash, radix: 16))-\(Int(side))@\(Int(scale))"
+        return "\(id.uuidString)-\(String(hash, radix: 16))-\(Int(size.width))x\(Int(size.height))@\(Int(scale))"
     }
 
     // MARK: Accès
 
-    func image(id: UUID, path: [GeoPoint], side: CGFloat, scale: CGFloat) async -> UIImage? {
+    func image(id: UUID, path: [GeoPoint], size: CGSize, scale: CGFloat) async -> UIImage? {
         guard path.count > 1 else { return nil }
-        let key = Self.cacheKey(id: id, path: path, side: side, scale: scale)
+        let key = Self.cacheKey(id: id, path: path, size: size, scale: scale)
         if let cached = memory.object(forKey: key as NSString) { return cached }
 
         let file = directory.appendingPathComponent(key + ".png")
@@ -80,7 +80,7 @@ final class RouteSnapshotStore: @unchecked Sendable {
 
         await limiter.acquire()
         defer { Task { await limiter.release() } }
-        guard !Task.isCancelled, let image = await render(path: path, side: side, scale: scale) else { return nil }
+        guard !Task.isCancelled, let image = await render(path: path, size: size, scale: scale) else { return nil }
         memory.setObject(image, forKey: key as NSString)
         if let png = image.pngData() { try? png.write(to: file, options: .atomic) }
         return image
@@ -88,11 +88,11 @@ final class RouteSnapshotStore: @unchecked Sendable {
 
     // MARK: Rendu
 
-    private func render(path: [GeoPoint], side: CGFloat, scale: CGFloat) async -> UIImage? {
+    private func render(path: [GeoPoint], size requested: CGSize, scale: CGFloat) async -> UIImage? {
         guard let region = Self.region(for: path) else { return nil }
         let options = MKMapSnapshotter.Options()
         options.region = region
-        options.size = CGSize(width: side, height: side)
+        options.size = requested
         options.scale = scale
         options.mapType = .satellite
         options.pointOfInterestFilter = .excludingAll
@@ -103,6 +103,7 @@ final class RouteSnapshotStore: @unchecked Sendable {
         guard !Self.isBlank(snapshot.image) else { return nil }
 
         let size = snapshot.image.size
+        let base = min(size.width, size.height)
         let renderer = UIGraphicsImageRenderer(size: size, format: {
             let format = UIGraphicsImageRendererFormat()
             format.scale = snapshot.image.scale
@@ -115,30 +116,30 @@ final class RouteSnapshotStore: @unchecked Sendable {
             context.fill(CGRect(origin: .zero, size: size))
 
             let raw = path.map { snapshot.point(for: CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)) }
-            let points = RouteGlyph.simplified(raw, tolerance: RouteGlyph.tolerance(for: size.width))
+            let points = RouteGlyph.simplified(raw, tolerance: RouteGlyph.tolerance(for: base))
             guard points.count > 1 else { return }
-            let line = UIBezierPath(cgPath: RouteGlyph.roundedPath(points, radius: size.width * 0.09).cgPath)
+            let line = UIBezierPath(cgPath: RouteGlyph.roundedPath(points, radius: base * 0.09).cgPath)
             line.lineCapStyle = .round
             line.lineJoinStyle = .round
 
             UIColor.black.withAlphaComponent(0.35).setStroke()
-            line.lineWidth = size.width * 0.055
+            line.lineWidth = base * 0.055
             line.stroke()
             UIColor.white.setStroke()
-            line.lineWidth = size.width * 0.028
+            line.lineWidth = base * 0.028
             line.stroke()
 
             // Départ : cercle évidé. Arrivée : point plein.
-            let r = size.width * 0.045
+            let r = base * 0.045
             let start = UIBezierPath(ovalIn: CGRect(x: points[0].x - r, y: points[0].y - r, width: r * 2, height: r * 2))
             UIColor.black.withAlphaComponent(0.55).setFill(); start.fill()
-            UIColor.white.setStroke(); start.lineWidth = size.width * 0.022; start.stroke()
+            UIColor.white.setStroke(); start.lineWidth = base * 0.022; start.stroke()
 
             let end = points[points.count - 1]
             let rEnd = r * 1.05
             let endCircle = UIBezierPath(ovalIn: CGRect(x: end.x - rEnd, y: end.y - rEnd, width: rEnd * 2, height: rEnd * 2))
             UIColor.white.setFill(); endCircle.fill()
-            UIColor.black.withAlphaComponent(0.35).setStroke(); endCircle.lineWidth = size.width * 0.012; endCircle.stroke()
+            UIColor.black.withAlphaComponent(0.35).setStroke(); endCircle.lineWidth = base * 0.012; endCircle.stroke()
         }
     }
 }
@@ -161,18 +162,23 @@ actor SnapshotLimiter {
     }
 }
 
-/// Vignette d'un trajet dans les listes : la silhouette d'abord (instantanée), puis la carte satellite qui apparaît en fondu.
-struct RouteThumbnail: View {
+/// Bandeau carte d'une ligne de la liste : la silhouette d'abord (instantanée), puis la carte satellite qui apparaît en fondu
+/// et se fond dans la carte du trajet.
+struct RouteMapBanner: View {
     let id: UUID
     let path: [GeoPoint]
-    var size: CGFloat = 56
+    var width: CGFloat = 108
+    var height: CGFloat = 104
 
     @State private var map: UIImage?
     @Environment(\.displayScale) private var displayScale
 
+    private var requestedSize: CGSize { CGSize(width: width * 2, height: height * 2) }
+
     var body: some View {
         ZStack {
-            RouteGlyph(path: path, size: size)
+            Theme.cardStrong
+            RouteGlyph(path: path, size: min(width, height) * 0.62)
             if let map {
                 Image(uiImage: map)
                     .resizable()
@@ -180,11 +186,15 @@ struct RouteThumbnail: View {
                     .transition(.opacity)
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
-        .task(id: RouteSnapshotStore.cacheKey(id: id, path: path, side: size, scale: displayScale)) {
-            let image = await RouteSnapshotStore.shared.image(id: id, path: path, side: size * 2, scale: displayScale)
+        .frame(width: width, height: height)
+        .clipped()
+        // Fondu vers la carte de la ligne : l'image se dissout dans le fond, sans bord net.
+        .overlay {
+            LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: Theme.card, location: 1)],
+                           startPoint: .leading, endPoint: .trailing)
+        }
+        .task(id: RouteSnapshotStore.cacheKey(id: id, path: path, size: requestedSize, scale: displayScale)) {
+            let image = await RouteSnapshotStore.shared.image(id: id, path: path, size: requestedSize, scale: displayScale)
             withAnimation(.easeOut(duration: 0.25)) { map = image }
         }
         .accessibilityHidden(true)

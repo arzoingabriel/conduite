@@ -29,11 +29,11 @@ final class RouteSnapshotTests: XCTestCase {
 
     func testCacheKeyIsStableAndChangesWithTheRoute() {
         let id = UUID()
-        let a = RouteSnapshotStore.cacheKey(id: id, path: route, side: 112, scale: 3)
-        XCTAssertEqual(a, RouteSnapshotStore.cacheKey(id: id, path: route, side: 112, scale: 3))
-        XCTAssertNotEqual(a, RouteSnapshotStore.cacheKey(id: id, path: Array(route.dropLast()), side: 112, scale: 3))
-        XCTAssertNotEqual(a, RouteSnapshotStore.cacheKey(id: id, path: route, side: 112, scale: 2))
-        XCTAssertNotEqual(a, RouteSnapshotStore.cacheKey(id: UUID(), path: route, side: 112, scale: 3))
+        let a = RouteSnapshotStore.cacheKey(id: id, path: route, size: CGSize(width: 216, height: 208), scale: 3)
+        XCTAssertEqual(a, RouteSnapshotStore.cacheKey(id: id, path: route, size: CGSize(width: 216, height: 208), scale: 3))
+        XCTAssertNotEqual(a, RouteSnapshotStore.cacheKey(id: id, path: Array(route.dropLast()), size: CGSize(width: 216, height: 208), scale: 3))
+        XCTAssertNotEqual(a, RouteSnapshotStore.cacheKey(id: id, path: route, size: CGSize(width: 216, height: 208), scale: 2))
+        XCTAssertNotEqual(a, RouteSnapshotStore.cacheKey(id: UUID(), path: route, size: CGSize(width: 216, height: 208), scale: 3))
     }
 
     func testRoundedPathKeepsTheEndpoints() {

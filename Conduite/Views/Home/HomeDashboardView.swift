@@ -147,15 +147,12 @@ struct HomeDashboardView: View {
                     .foregroundStyle(Theme.textSecondary)
                     .textCase(.uppercase)
                 NavigationLink(value: last) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        TripRow(trip: last, showsChevron: true)
-                        if !last.habitNote.isEmpty {
-                            Text(last.habitNote).font(.footnote).foregroundStyle(Theme.textSecondary)
-                        }
-                    }
-                    .card()
+                    TripRow(trip: last)
                 }
                 .buttonStyle(.plain)
+                if !last.habitNote.isEmpty {
+                    Text(last.habitNote).font(.footnote).foregroundStyle(Theme.textSecondary).padding(.horizontal, 4)
+                }
             }
         } else {
             VStack(spacing: 6) {
