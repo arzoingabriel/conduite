@@ -248,13 +248,16 @@ struct RouteGlyph: View {
         Canvas { context, canvas in
             let points = Self.simplified(projected(in: canvas), tolerance: Self.tolerance(for: canvas.width))
             guard points.count > 1 else { return }
-            context.stroke(Self.smoothPath(points), with: .color(Color.primary.opacity(0.85)),
-                           style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
-            // Un seul repère : le point d'arrivée. Le départ se devine, le dessin reste sobre et homogène.
-            let r: CGFloat = 3.2
+            context.stroke(Self.roundedPath(points, radius: canvas.width * 0.09), with: .color(Theme.accent),
+                           style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            // Départ : cercle évidé. Arrivée : point plein. Même couleur que le tracé, même taille pour tous.
+            let r: CGFloat = 3
+            let start = CGRect(x: points[0].x - r, y: points[0].y - r, width: r * 2, height: r * 2)
+            context.fill(Path(ellipseIn: start), with: .color(Theme.card))
+            context.stroke(Path(ellipseIn: start), with: .color(Theme.accent), lineWidth: 1.6)
             let end = points[points.count - 1]
             context.fill(Path(ellipseIn: CGRect(x: end.x - r, y: end.y - r, width: r * 2, height: r * 2)),
-                         with: .color(Theme.signal))
+                         with: .color(Theme.accent))
         }
         .frame(width: size, height: size)
         .background(Theme.cardStrong.opacity(0.7), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
@@ -269,7 +272,7 @@ struct RouteGlyph: View {
         let midLat = (minLat + maxLat) / 2 * .pi / 180
         let width = max((maxLon - minLon) * cos(midLat), 1e-6)
         let height = max(maxLat - minLat, 1e-6)
-        let inset: CGFloat = 11
+        let inset: CGFloat = 10
         let scale = min((canvas.width - inset * 2) / width, (canvas.height - inset * 2) / height)
         let offsetX = (canvas.width - width * scale) / 2
         let offsetY = (canvas.height - height * scale) / 2
@@ -279,10 +282,10 @@ struct RouteGlyph: View {
         }
     }
 
-    /// Simplification légère : on gomme le bruit du GPS (moins d'un point d'écart), jamais la forme du trajet.
-    static func tolerance(for width: CGFloat) -> CGFloat { width * 0.018 }
+    /// Nettoyage très léger : on gomme le bruit du GPS (moins d'un point d'écart), jamais la forme du trajet.
+    static func tolerance(for width: CGFloat) -> CGFloat { width * 0.014 }
 
-    /// Ramer-Douglas-Peucker : ne garde que les virages qui comptent, pour des silhouettes toutes aussi épurées.
+    /// Ramer-Douglas-Peucker : retire les points qui n'apportent rien au dessin.
     static func simplified(_ points: [CGPoint], tolerance: CGFloat) -> [CGPoint] {
         guard points.count > 2, let first = points.first, let last = points.last else { return points }
         var farthest = 0
@@ -304,16 +307,32 @@ struct RouteGlyph: View {
         return abs(dy * p.x - dx * p.y + b.x * a.y - b.y * a.x) / length
     }
 
-    /// Courbe douce passant par les milieux des segments : les angles vifs disparaissent.
-    static func smoothPath(_ points: [CGPoint]) -> Path {
+    /// Le tracé réel, avec des angles légèrement arrondis : chaque virage garde sa place, rien n'est lissé en bloc.
+    static func roundedPath(_ points: [CGPoint], radius: CGFloat) -> Path {
         var path = Path()
         guard let first = points.first else { return path }
         path.move(to: first)
-        if points.count == 2 { path.addLine(to: points[1]); return path }
-        for index in 1..<(points.count - 1) {
-            let mid = CGPoint(x: (points[index].x + points[index + 1].x) / 2, y: (points[index].y + points[index + 1].y) / 2)
-            path.addQuadCurve(to: index == points.count - 2 ? points[points.count - 1] : mid, control: points[index])
+        guard points.count > 2 else {
+            if let last = points.last { path.addLine(to: last) }
+            return path
         }
+        for index in 1..<(points.count - 1) {
+            let previous = points[index - 1], corner = points[index], next = points[index + 1]
+            let before = pointAlong(from: corner, to: previous, distance: radius)
+            let after = pointAlong(from: corner, to: next, distance: radius)
+            path.addLine(to: before)
+            path.addQuadCurve(to: after, control: corner)
+        }
+        path.addLine(to: points[points.count - 1])
         return path
+    }
+
+    /// Point situé à `distance` du départ vers l'arrivée, sans dépasser la moitié du segment.
+    private static func pointAlong(from a: CGPoint, to b: CGPoint, distance: CGFloat) -> CGPoint {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let length = (dx * dx + dy * dy).squareRoot()
+        guard length > 0 else { return a }
+        let step = min(distance, length / 2) / length
+        return CGPoint(x: a.x + dx * step, y: a.y + dy * step)
     }
 }
