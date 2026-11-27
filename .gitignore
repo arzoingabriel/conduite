@@ -7,3 +7,6 @@ DerivedData/
 Conduite/Info.plist
 server/trips/
 __pycache__/
+
+# Exports réseau (contiennent des données personnelles)
+tools/*.har
