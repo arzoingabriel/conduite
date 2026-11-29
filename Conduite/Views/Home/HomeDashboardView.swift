@@ -285,20 +285,30 @@ struct HomeDashboardView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Cette semaine").font(.headline)
                 Spacer()
-                Text("km par jour").font(.caption).foregroundStyle(Theme.textSecondary)
+                Text("\(Fmt.number(model.weekKm, model.weekKm < 10 ? 1 : 0)) km au total").font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Chart(model.lastSevenDays) { day in
                 BarMark(x: .value("Jour", day.label), y: .value("km", day.kilometers), width: .fixed(18))
                     .foregroundStyle(day.isToday ? Theme.signal : Theme.textSecondary.opacity(0.22))
                     .cornerRadius(5)
+                    .annotation(position: .top, spacing: 4) {
+                        // Les kilomètres au-dessus de chaque barre : rien pour un jour sans trajet.
+                        if day.kilometers > 0 {
+                            Text(Fmt.number(day.kilometers, day.kilometers < 10 ? 1 : 0))
+                                .font(.caption2.weight(day.isToday ? .semibold : .regular))
+                                .monospacedDigit()
+                                .foregroundStyle(day.isToday ? Theme.signal : Theme.textSecondary)
+                        }
+                    }
             }
+            .chartYScale(domain: 0...max((model.lastSevenDays.map(\.kilometers).max() ?? 0) * 1.3, 1))
             .chartYAxis(.hidden)
             .chartXAxis {
                 AxisMarks { _ in
                     AxisValueLabel().font(.caption2).foregroundStyle(Theme.textSecondary)
                 }
             }
-            .frame(height: 96)
+            .frame(height: 120)
         }
         .card()
     }
