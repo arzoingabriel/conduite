@@ -31,6 +31,14 @@ final class AppRouteTests: XCTestCase {
         XCTAssertEqual(NotificationService.testRoute(for: "test.location"), .settings(.detection))
     }
 
+    func testTripNotificationTestsOpenTheLatestTrip() {
+        let id = UUID()
+        for name in ["test.trip", "test.record", "test.radar"] {
+            XCTAssertEqual(NotificationService.testRoute(for: name, latestTrip: id), .trip(id), name)
+            XCTAssertEqual(NotificationService.testRoute(for: name), .home, name)
+        }
+    }
+
     @MainActor
     func testRouterHandsOverAPendingRouteOnlyOnce() {
         let router = AppRouter()

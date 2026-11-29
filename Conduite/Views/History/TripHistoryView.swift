@@ -163,13 +163,16 @@ struct TripHistoryView: View {
     }
 
     /// Ouvre directement le trajet demandé par une notification.
+    /// Au lancement à froid, la liste des trajets peut ne pas être chargée quand la notification arrive : on garde la
+    /// destination en attente tant que la liste est vide, et on la reprend dès qu'elle se remplit.
     private func openPendingTrip() {
-        guard let id = AppRouter.shared.take({ (route: AppRoute) -> UUID? in
-            if case .trip(let id) = route { return id } else { return nil }
-        }) else { return }
+        guard case .trip(let id)? = AppRouter.shared.pending else { return }
         if let trip = trips.first(where: { $0.id == id }) {
+            AppRouter.shared.pending = nil
             path = NavigationPath()
             path.append(trip)
+        } else if !trips.isEmpty {
+            AppRouter.shared.pending = nil   // trajet supprimé : on abandonne
         }
     }
 
@@ -233,6 +236,7 @@ struct TripHistoryView: View {
             .navigationDestination(for: Trip.self) { TripDetailView(trip: $0) }
             .onAppear(perform: openPendingTrip)
             .onChange(of: AppRouter.shared.pending) { _, _ in openPendingTrip() }
+            .onChange(of: trips.count) { _, _ in openPendingTrip() }
             .searchable(text: $search, prompt: "Lieu, véhicule, nom")
             .toolbar {
                 ToolbarItem(placement: .principal) {

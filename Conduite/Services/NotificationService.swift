@@ -241,14 +241,26 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().add(request)
     }
 
-    /// Destination des notifications de test : celle de la vraie notification équivalente (le trajet d'exemple n'existe pas).
-    static func testRoute(for id: String) -> AppRoute {
+    /// Destination des notifications de test : celle de la vraie notification équivalente. Le trajet d'exemple n'existe
+    /// pas : les notifications de trajet ouvrent le dernier trajet enregistré, ou l'accueil s'il n'y en a pas.
+    static func testRoute(for id: String, latestTrip: UUID? = nil) -> AppRoute {
         switch id {
         case "test.weekly": return .stats(.week)
         case "test.monthly": return .stats(.month)
         case "test.location": return .settings(.detection)
+        case "test.trip", "test.record", "test.radar": return latestTrip.map { AppRoute.trip($0) } ?? .home
         default: return .home
         }
+    }
+
+    /// Dernier trajet terminé, pour que les notifications de test ouvrent un vrai trajet.
+    @MainActor
+    private func latestFinishedTripID() -> UUID? {
+        guard let context else { return nil }
+        var descriptor = FetchDescriptor<Trip>(predicate: #Predicate { $0.endDate != nil },
+                                               sortBy: [SortDescriptor(\.startDate, order: .reverse)])
+        descriptor.fetchLimit = 1
+        return (try? context.fetch(descriptor))?.first?.id
     }
 
     // MARK: Test des notifications (action explicite depuis les réglages)
@@ -280,6 +292,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
         let center = UNUserNotificationCenter.current()
         let items = Self.testSet()
+        let latestTrip = await MainActor.run { latestFinishedTripID() }
         center.removePendingNotificationRequests(withIdentifiers: items.map(\.id))
         for (index, item) in items.enumerated() {
             let content = UNMutableNotificationContent()
@@ -287,7 +300,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             content.body = item.body
             content.sound = .default
             if item.id == "test.trip" { content.categoryIdentifier = categoryId }
-            content.userInfo = ["route": Self.testRoute(for: item.id).rawValue]
+            content.userInfo = ["route": Self.testRoute(for: item.id, latestTrip: latestTrip).rawValue]
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay + Double(index) * 4, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: item.id, content: content, trigger: trigger))
         }
