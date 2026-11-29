@@ -315,31 +315,41 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         return AppRoute(rawValue: raw)
     }
 
+    // Versions à bloc de fin (et non `async`) : iOS rappelle ce bloc sur le fil principal, et la version `async` du
+    // délégué peut faire planter l'app au lancement par une notification.
     func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list]
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                didReceive response: UNNotificationResponse) async {
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
+        let action = response.actionIdentifier
+        DispatchQueue.main.async { [self] in
+            MainActor.assumeIsolated { handleResponse(action: action, info: info) }
+            completionHandler()
+        }
+    }
+
+    @MainActor
+    private func handleResponse(action: String, info: [AnyHashable: Any]) {
         // Toucher la notification (ou la faire glisser) : on ouvre directement l'écran concerné.
         // Sans destination lisible, on ouvre au moins l'accueil : un toucher ne reste jamais sans effet.
-        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-            let route = Self.route(from: info) ?? .home
-            await MainActor.run { AppRouter.shared.open(route) }
+        if action == UNNotificationDefaultActionIdentifier {
+            AppRouter.shared.open(Self.route(from: info) ?? .home)
             return
         }
-        guard response.actionIdentifier == passengerActionId,
+        guard action == passengerActionId,
               let idString = info["tripID"] as? String,
-              let id = UUID(uuidString: idString) else { return }
-        await MainActor.run {
-            guard let context else { return }
-            var descriptor = FetchDescriptor<Trip>(predicate: #Predicate { $0.id == id })
-            descriptor.fetchLimit = 1
-            if let trip = try? context.fetch(descriptor).first {
-                TripActions.setDriver(false, for: trip, context: context)
-            }
+              let id = UUID(uuidString: idString),
+              let context else { return }
+        var descriptor = FetchDescriptor<Trip>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        if let trip = try? context.fetch(descriptor).first {
+            TripActions.setDriver(false, for: trip, context: context)
         }
     }
 }
