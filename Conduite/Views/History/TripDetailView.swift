@@ -74,6 +74,7 @@ struct TripDetailView: View {
                         switch page {
                         case .summary:
                             if model.samples.count > 1 { speedCard }
+                            if !model.analysis.radarHits.isEmpty { radarCard }
                             if !trip.habitNote.isEmpty { habitNote }
                         case .analysis:
                             if let partner { roundTripCard(partner) }
@@ -280,6 +281,31 @@ struct TripDetailView: View {
             Capsule().fill(level.color).frame(width: 16, height: 5)
             Text(text).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1).fixedSize()
         }
+    }
+
+    // MARK: - Possibles flashs radar
+
+    private var radarCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Possibles flashs radar").font(.headline)
+            ForEach(model.analysis.radarHits) { hit in
+                Button { select(hit.date) } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(Fmt.speed(hit.speedKmh)) km/h pour \(Fmt.speed(hit.limitKmh)) km/h")
+                                .font(.subheadline.weight(.medium)).foregroundStyle(Theme.bad)
+                            Text("\(Fmt.time(hit.date)) · +\(Fmt.speed(hit.excessKmh)) km/h")
+                                .font(.caption).foregroundStyle(Theme.textSecondary)
+                        }
+                        Spacer()
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            Text("Estimation d'après le GPS du téléphone et la liste officielle des radars fixes, marge technique comprise (5 km/h, ou 5 % au-delà de 100 km/h). Le sens contrôlé par le radar n'est pas connu : ce n'est pas une preuve de flash.")
+                .font(.caption).foregroundStyle(Theme.textSecondary)
+        }
+        .card()
     }
 
     // MARK: - Graphique de vitesse et relecture

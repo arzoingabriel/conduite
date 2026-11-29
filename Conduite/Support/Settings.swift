@@ -11,6 +11,7 @@ enum SettingsKey {
     static let serverURL = "serverURL"
     static let serverToken = "serverToken"
     static let notifyTripEnd = "notifyTripEnd"
+    static let notifyRadar = "notifyRadar"
     static let haptics = "haptics"
     static let didOnboard = "didOnboard"
     static let activeVehicleID = "activeVehicleID"
@@ -33,6 +34,7 @@ enum AppSettings {
             SettingsKey.serverURL: "",
             SettingsKey.serverToken: "",
             SettingsKey.notifyTripEnd: true,
+            SettingsKey.notifyRadar: true,
             SettingsKey.haptics: true,
             SettingsKey.didOnboard: false,
             SettingsKey.activeVehicleID: "",
@@ -53,6 +55,7 @@ enum AppSettings {
     static var serverURL: String { (defaults.string(forKey: SettingsKey.serverURL) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     static var serverToken: String { (defaults.string(forKey: SettingsKey.serverToken) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     static var notifyTripEnd: Bool { defaults.bool(forKey: SettingsKey.notifyTripEnd) }
+    static var notifyRadar: Bool { defaults.bool(forKey: SettingsKey.notifyRadar) }
     static var roadAnalysis: Bool { defaults.bool(forKey: SettingsKey.roadAnalysis) }
 
     /// Noms des sorties Bluetooth que l'utilisateur a associées à sa voiture.

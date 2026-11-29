@@ -129,7 +129,10 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
         NotificationService.shared.locationAccessChanged(authorization)
         NotificationService.shared.refreshSummaries(context: context)
         recoverUnfinishedTrips()
-        Task { @MainActor in Reanalysis.runIfNeeded(context: context) }
+        Task { @MainActor in
+            Reanalysis.runIfNeeded(context: context)
+            RadarAnalyzer.backfillIfNeeded(context: context)
+        }
         activity.onAutomotive = { [weak self] start in self?.automotiveDetected(since: start) }
         carMonitor.onChange = { [weak self] connected in self?.carConnectionChanged(connected) }
         carMonitor.start()
@@ -402,9 +405,13 @@ final class TelemetryManager: NSObject, CLLocationManagerDelegate {
                 vehicle.parkedConfidence = parking.confidence
             }
             TripInsights.refreshHabitNote(for: current, context: context)
+            // Passages devant un radar fixe, uniquement pour un vrai trajet de conducteur en voiture.
+            var radarHits: [RadarHit] = []
+            if current.transport == .car, current.isDriver { radarHits = RadarAnalyzer.apply(to: current) }
             try? context.save()
 
             NotificationService.shared.tripFinished(current)
+            NotificationService.shared.radarPossibleFlash(for: current, hits: radarHits)
             NotificationService.shared.speedRecordIfNeeded(for: current, context: context)
             NotificationService.shared.refreshSummaries(context: context)
             await RoadAnalysisService.analyze(current, context: context)

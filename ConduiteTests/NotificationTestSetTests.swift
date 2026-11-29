@@ -2,16 +2,17 @@ import XCTest
 @testable import Conduite
 
 final class NotificationTestSetTests: XCTestCase {
-    func testTheTestSetCoversExactlyTheFiveAllowedNotifications() {
+    func testTheTestSetCoversExactlyTheSixAllowedNotifications() {
         let set = NotificationService.testSet()
-        XCTAssertEqual(set.count, 5)
-        XCTAssertEqual(Set(set.map(\.id)).count, 5, "identifiants distincts")
+        XCTAssertEqual(set.count, 6)
+        XCTAssertEqual(Set(set.map(\.id)).count, 6, "identifiants distincts")
         XCTAssertEqual(set.map(\.title), [
             "Trajet terminé",
             "Votre bilan hebdomadaire est prêt",
             "Votre bilan mensuel est prêt",
             "Nouvelle vitesse maximale",
-            "Activez votre localisation"
+            "Activez votre localisation",
+            "Possible flash radar"
         ])
     }
 
@@ -23,5 +24,6 @@ final class NotificationTestSetTests: XCTestCase {
         XCTAssertEqual(bodies["test.monthly"], "Retrouvez le récapitulatif de votre activité de conduite.")
         XCTAssertEqual(bodies["test.record"], "156 km/h pendant 8 secondes")
         XCTAssertEqual(bodies["test.location"], "Autorisez l'accès à votre position pour continuer à suivre vos trajets.")
+        XCTAssertEqual(bodies["test.radar"], "94 km/h au passage d'un radar limité à 80 km/h.")
     }
 }

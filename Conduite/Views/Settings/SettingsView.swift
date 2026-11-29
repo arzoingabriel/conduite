@@ -57,6 +57,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.serverURL) private var serverURL = ""
     @AppStorage(SettingsKey.serverToken) private var serverToken = ""
     @AppStorage(SettingsKey.notifyTripEnd) private var notifyTripEnd = true
+    @AppStorage(SettingsKey.notifyRadar) private var notifyRadar = true
     @AppStorage(SettingsKey.haptics) private var haptics = true
 
     @Query(sort: \SavedPlace.name) private var places: [SavedPlace]
@@ -162,11 +163,12 @@ struct SettingsView: View {
                 ForEach([3, 5, 10, 20], id: \.self) { Text("\($0) min").tag($0) }
             }
             Toggle("Notifications de l'app", isOn: $notifyTripEnd)
+            Toggle("Possible flash radar après un trajet", isOn: $notifyRadar)
             Button {
                 Task {
                     let ok = await NotificationService.shared.scheduleTest(delay: 30)
                     notificationTestMessage = ok
-                        ? "Les 5 notifications arrivent dans 30 secondes, une toutes les 4 secondes. Verrouillez l'iPhone ou quittez l'app pour les voir comme en vrai."
+                        ? "Les 6 notifications arrivent dans 30 secondes, une toutes les 4 secondes. Verrouillez l'iPhone ou quittez l'app pour les voir comme en vrai."
                         : "Les notifications sont refusées pour Conduite. Autorisez-les dans les réglages d'iOS, puis réessayez."
                 }
             } label: {

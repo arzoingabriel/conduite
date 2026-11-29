@@ -3,7 +3,7 @@ import UserNotifications
 import CoreLocation
 import SwiftData
 
-/// Textes exacts des cinq notifications autorisées. Aucune autre notification n'existe dans l'app.
+/// Textes exacts des six notifications autorisées. Aucune autre notification n'existe dans l'app.
 enum NotificationText {
     // 1. Fin de trajet
     static let tripFinishedTitle = "Trajet terminé"
@@ -44,6 +44,17 @@ enum NotificationText {
     // 5. Localisation désactivée
     static let locationTitle = "Activez votre localisation"
     static let locationBody = "Autorisez l'accès à votre position pour continuer à suivre vos trajets."
+
+    // 6. Possible flash radar (après le trajet, jamais pendant)
+    static let radarTitle = "Possible flash radar"
+
+    static func radarBody(_ hits: [RadarHit]) -> String {
+        guard let worst = hits.max(by: { $0.excessKmh < $1.excessKmh }) else { return "" }
+        if hits.count == 1 {
+            return "\(Fmt.speed(worst.speedKmh)) km/h au passage d'un radar limité à \(Fmt.speed(worst.limitKmh)) km/h."
+        }
+        return "\(hits.count) radars passés au-dessus de la tolérance, jusqu'à \(Fmt.speed(worst.speedKmh)) km/h pour \(Fmt.speed(worst.limitKmh))."
+    }
 }
 
 /// Calendrier des bilans : fonctions pures, testables.
@@ -117,6 +128,26 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         content.userInfo = ["tripID": trip.id.uuidString, "route": AppRoute.trip(trip.id).rawValue]
         content.sound = nil
         let request = UNNotificationRequest(identifier: "trip." + trip.id.uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    // MARK: 6. Possible flash radar
+
+    /// Contenu de la notification : un toucher ouvre le trajet concerné.
+    static func radarContent(tripID: UUID, hits: [RadarHit]) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = NotificationText.radarTitle
+        content.body = NotificationText.radarBody(hits)
+        content.sound = nil
+        content.userInfo = ["tripID": tripID.uuidString, "route": AppRoute.trip(tripID).rawValue]
+        return content
+    }
+
+    /// Une seule notification par trajet, même si plusieurs radars ont été franchis.
+    func radarPossibleFlash(for trip: Trip, hits: [RadarHit]) {
+        guard AppSettings.notifyTripEnd, AppSettings.notifyRadar, trip.isDriver, trip.transport == .car, !hits.isEmpty else { return }
+        let request = UNNotificationRequest(identifier: "radar." + trip.id.uuidString,
+                                            content: Self.radarContent(tripID: trip.id, hits: hits), trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
 
@@ -222,7 +253,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: Test des notifications (action explicite depuis les réglages)
 
-    /// Les cinq notifications avec des valeurs d'exemple : mêmes textes et même mise en forme que les vraies.
+    /// Les six notifications avec des valeurs d'exemple : mêmes textes et même mise en forme que les vraies.
     static func testSet() -> [(id: String, title: String, body: String)] {
         [
             ("test.trip", NotificationText.tripFinishedTitle,
@@ -230,11 +261,14 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             ("test.weekly", NotificationText.weeklyTitle, NotificationText.weeklyBody),
             ("test.monthly", NotificationText.monthlyTitle, NotificationText.monthlyBody),
             ("test.record", NotificationText.recordTitle, NotificationText.recordBody(speedKmh: 156, seconds: 8)),
-            ("test.location", NotificationText.locationTitle, NotificationText.locationBody)
+            ("test.location", NotificationText.locationTitle, NotificationText.locationBody),
+            ("test.radar", NotificationText.radarTitle,
+             NotificationText.radarBody([RadarHit(id: UUID(), date: Date(), latitude: 0, longitude: 0, limitKmh: 80,
+                                                  speedKmh: 94, thresholdKmh: 85, radarType: "ETF")]))
         ]
     }
 
-    /// Programme les cinq notifications : la première arrive après `delay` secondes, les autres s'espacent de 4 s
+    /// Programme les six notifications : la première arrive après `delay` secondes, les autres s'espacent de 4 s
     /// pour qu'on puisse les voir une par une. Renvoie faux si l'autorisation des notifications est refusée.
     func scheduleTest(delay: TimeInterval = 30) async -> Bool {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -262,17 +296,24 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: UNUserNotificationCenterDelegate
 
+    /// Destination portée par une notification (`nil` si absente ou illisible).
+    static func route(from userInfo: [AnyHashable: Any]) -> AppRoute? {
+        guard let raw = userInfo["route"] as? String else { return nil }
+        return AppRoute(rawValue: raw)
+    }
+
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner]
+        [.banner, .list]
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
         // Toucher la notification (ou la faire glisser) : on ouvre directement l'écran concerné.
-        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-           let raw = info["route"] as? String, let route = AppRoute(rawValue: raw) {
+        // Sans destination lisible, on ouvre au moins l'accueil : un toucher ne reste jamais sans effet.
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            let route = Self.route(from: info) ?? .home
             await MainActor.run { AppRouter.shared.open(route) }
             return
         }

@@ -128,6 +128,10 @@ struct TripAnalysis: Codable {
     /// Secondes au-dessus de la limitation (tolérance de mesure comprise), dont celles à 20 km/h ou plus au-dessus.
     var excessSeconds: Double = 0
     var highExcessSeconds: Double = 0
+    /// Passages devant un radar fixe au-dessus de la vitesse tolérée (estimation GPS, pas une preuve de flash).
+    var radarHits: [RadarHit] = []
+    /// Vrai une fois les radars analysés : évite de refaire le calcul et de notifier deux fois.
+    var radarChecked: Bool = false
 
     static let speedBandLabels = ["< 30", "30–50", "50–90", "90–110", "110–130", "≥ 130"]
 
@@ -142,7 +146,7 @@ struct TripAnalysis: Codable {
     private enum CodingKeys: String, CodingKey {
         case stops, gaps, speedBandSeconds, roads, speeding, parking, nightMeters, nightSeconds, gpsGoodFraction
         case meanAccuracyMeters, estimatedMeters, limitsChecked, limitsNote
-        case excessSpans, limitKnownSeconds, excessSeconds, highExcessSeconds
+        case excessSpans, limitKnownSeconds, excessSeconds, highExcessSeconds, radarHits, radarChecked
     }
 
     /// Lecture tolérante : une analyse enregistrée par une version précédente (sans les champs récents) reste lisible.
@@ -165,6 +169,8 @@ struct TripAnalysis: Codable {
         limitKnownSeconds = try c.decodeIfPresent(Double.self, forKey: .limitKnownSeconds) ?? 0
         excessSeconds = try c.decodeIfPresent(Double.self, forKey: .excessSeconds) ?? 0
         highExcessSeconds = try c.decodeIfPresent(Double.self, forKey: .highExcessSeconds) ?? 0
+        radarHits = try c.decodeIfPresent([RadarHit].self, forKey: .radarHits) ?? []
+        radarChecked = try c.decodeIfPresent(Bool.self, forKey: .radarChecked) ?? false
     }
 }
 
