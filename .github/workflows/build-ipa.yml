@@ -5,7 +5,7 @@ name: Build IPA
 on:
   workflow_dispatch:
   push:
-    branches: [feat/app-conduite-ios]
+    branches: [main]
 
 # Dépôt public : minutes gratuites et illimitées.
 concurrency:
